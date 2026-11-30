@@ -23,7 +23,7 @@
     email: function () { return emailUsuario },
     limites: function () {
       // No período grátis (30 dias) não há limite de médicos nem de convênios.
-      if (!cliente || (cliente.status || 'teste') === 'teste') return null
+      if (!cliente || cliente.admin || (cliente.status || 'teste') === 'teste') return null
       return Planos.limites(cliente)
     },
     // Chamado antes de cadastrar um convênio novo.
@@ -276,7 +276,8 @@
     if (!sidebar) return
     const plano = cliente && Planos.doCliente(cliente)
     let etiqueta
-    if (cliente && cliente.status === 'ativo') {
+    if (cliente && cliente.admin) etiqueta = 'Administradora · sem limites'
+    else if (cliente && cliente.status === 'ativo') {
       etiqueta = plano ? (plano.id === 'personalizado' ? 'Plano personalizado' : plano.nome) : 'Assinatura ativa'
       if (pagoAte()) etiqueta += vencido() ? ' · venceu' : ' · até ' + dataCurta(pagoAte())
     }
@@ -502,6 +503,11 @@
       emailUsuario = String(user.email || '').trim().toLowerCase()
       carregarCliente(user).then(function (r) {
         cliente = r.dados
+        // A administradora (ADMIN_EMAILS) usa o app sem período de teste, sem limites e sem cobrança.
+        if (typeof ADMIN_EMAILS !== 'undefined' && ADMIN_EMAILS.indexOf(emailUsuario) >= 0) {
+          cliente = Object.assign({}, cliente || {}, { status: 'ativo', admin: true })
+          return
+        }
         const primeiraVez = cliente && cliente.origem !== 'site' && !cliente.aceitoEm
         if (primeiraVez && r.db) {
           raiz.classList.remove('acesso-carregando')
@@ -515,6 +521,7 @@
         raiz.classList.remove('acesso-carregando')
         const dias = diasRestantes(user)
         faixaConta(auth, user, dias)
+        if (cliente && cliente.admin) return
         if (cliente && cliente.status === 'suspenso') return bloquear(auth, 'suspenso')
         if (vencido()) return bloquear(auth, 'vencido')
         if (cliente && cliente.status === 'ativo') return avisoPagamento()
