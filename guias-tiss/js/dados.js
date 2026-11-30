@@ -1,4 +1,5 @@
-// Dados e regras do gerador de guias. Tudo fica gravado neste navegador (localStorage);
+// Dados e regras do gerador de guias. Ficam gravados neste navegador (localStorage) e, com o login
+// ligado, também na nuvem da conta (js/nuvem.js);
 // use "Backup" para salvar uma cópia em arquivo. As regras são as mesmas da versão desktop
 // (src/main/db/tissRepo.ts).
 'use strict'
@@ -127,7 +128,10 @@ const Tuss = (function () {
 // ---------------------------------------------------------------------------
 
 const Db = (function () {
-  const KEY = 'guias-tiss:dados'
+  const KEY_PADRAO = 'guias-tiss:dados'
+  let KEY = KEY_PADRAO
+  // Avisado a cada gravação (a nuvem usa para enviar as mudanças).
+  let aoSalvar = null
 
   function empty() {
     return {
@@ -300,6 +304,7 @@ const Db = (function () {
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
       storageOk = true
+      if (aoSalvar) { try { aoSalvar() } catch (e) { /* a nuvem cuida dos próprios erros */ } }
     } catch (e) {
       storageOk = false
       throw new Error(
@@ -345,7 +350,22 @@ const Db = (function () {
     reset: function () {
       state = fresh()
       save()
-    }
+    },
+    // ----- Usado pela nuvem (js/nuvem.js)
+    chavePadrao: KEY_PADRAO,
+    // Texto gravado numa chave do navegador ('' se não houver).
+    lerLocal: function (chave) {
+      try { return localStorage.getItem(chave) || '' } catch (e) { return '' }
+    },
+    // Passa a usar outra chave do navegador (uma por conta) e troca os dados em memória.
+    // texto = JSON dos dados ('' = conta vazia). Não avisa a nuvem.
+    usar: function (chave, texto) {
+      KEY = chave
+      state = texto ? migrate(JSON.parse(texto)) : fresh()
+      try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true } catch (e) { storageOk = false }
+    },
+    texto: function () { return JSON.stringify(state) },
+    aoSalvar: function (fn) { aoSalvar = fn }
   }
 })()
 

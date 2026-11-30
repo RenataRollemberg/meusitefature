@@ -149,8 +149,22 @@
     }
   }
 
+  const TEXTO_NUVEM = {
+    carregando: 'Carregando seus dados…',
+    salvo: 'Dados salvos na nuvem ✓',
+    salvando: 'Salvando na nuvem…',
+    offline: 'Sem internet: salvo neste computador. Envio quando a conexão voltar.',
+    erro: 'Atenção: a nuvem recusou a gravação. Faça backup e fale com o suporte.'
+  }
+
   function updateStorageNote() {
     const note = document.getElementById('storage-note')
+    if (window.Nuvem && Db.storageOk()) {
+      const sit = window.Nuvem.situacao()
+      note.textContent = TEXTO_NUVEM[sit] || TEXTO_NUVEM.salvo
+      note.classList.toggle('warn', sit === 'offline' || sit === 'erro')
+      return
+    }
     if (Db.storageOk()) {
       note.textContent = 'Dados gravados neste navegador'
       note.classList.remove('warn')
@@ -203,6 +217,18 @@
   }
 
   window.addEventListener('hashchange', render)
+  if (window.Nuvem) window.Nuvem.aoMudar(updateStorageNote)
+  // Dados trocados pela nuvem (ao entrar ou vindos de outro computador): redesenha a tela,
+  // menos no meio de um formulário (para não perder o que está sendo digitado).
+  window.addEventListener('guias-tiss:dados-atualizados', function (e) {
+    const path = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
+    const inicial = e.detail && e.detail.inicial
+    if (!inicial && /\//.test(path) && Db.state.contractors.length) { updateStorageNote(); return toast('Dados atualizados de outro computador. Salve ou volte para ver as mudanças.') }
+    Repo.currentId = null
+    // Antes dos dados chegarem, a tela pode ter ido para "novo contratado": volta para as guias.
+    if (inicial && /^contratado(s|\/novo)$/.test(path) && Db.state.contractors.length) return go('#guias')
+    render()
+  })
 
   // ---------------------------------------------------------------------------
   // Guias
@@ -1901,9 +1927,9 @@
   function viewBackup() {
     const st = Db.state
     let used = 0
-    try { used = (localStorage.getItem('guias-tiss:dados') || '').length } catch (e) { used = 0 }
+    used = Db.texto().length
     app.innerHTML =
-      '<div class="page-head"><div><h1>Backup</h1><p class="sub">Os dados ficam só neste navegador, neste computador. Salve um backup com frequência.</p></div></div>' +
+      '<div class="page-head"><div><h1>Backup</h1><p class="sub">' + (window.Nuvem ? 'Seus dados ficam na nuvem da sua conta e aparecem em qualquer computador em que você entrar. O backup é uma cópia extra, para guardar onde quiser.' : 'Os dados ficam só neste navegador, neste computador. Salve um backup com frequência.') + '</p></div></div>' +
       '<div class="card"><h2>Seus dados</h2><p class="muted" style="margin-top:6px">' +
       st.contractors.length + (st.contractors.length === 1 ? ' contratado · ' : ' contratados · ') + st.doctors.length + (st.doctors.length === 1 ? ' médico · ' : ' médicos · ') + st.guides.length + ' guias · ' + st.lotes.length + ' lotes · ' + st.patients.length + ' beneficiários · ' +
       st.operators.length + ' convênios · ' +
@@ -1912,7 +1938,7 @@
       '<div class="form-actions"><button class="btn solid" id="export">Baixar backup</button>' +
       '<label class="btn" for="import-file">Restaurar backup…</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>' +
       '<div id="msg"></div></div>' +
-      '<div class="card"><h2>Apagar tudo</h2><p class="muted" style="margin-top:6px">Remove todos os dados deste navegador. Baixe um backup antes.</p>' +
+      '<div class="card"><h2>Apagar tudo</h2><p class="muted" style="margin-top:6px">' + (window.Nuvem ? 'Remove todos os dados da sua conta, na nuvem e em todos os computadores. Baixe um backup antes.' : 'Remove todos os dados deste navegador. Baixe um backup antes.') + '</p>' +
       '<div class="form-actions"><button class="btn danger" id="reset">Apagar todos os dados</button></div></div>'
     $('#export').addEventListener('click', function () {
       const stamp = Fmt.today()
@@ -1922,7 +1948,7 @@
     $('#import-file').addEventListener('change', function (e) {
       const file = e.target.files[0]
       if (!file) return
-      if (!confirm('Restaurar o backup "' + file.name + '"? Os dados atuais deste navegador serão substituídos.')) {
+      if (!confirm('Restaurar o backup "' + file.name + '"? Os dados atuais ' + (window.Nuvem ? 'da sua conta' : 'deste navegador') + ' serão substituídos.')) {
         e.target.value = ''
         return
       }

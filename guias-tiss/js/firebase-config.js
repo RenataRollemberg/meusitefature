@@ -25,7 +25,7 @@ const FIREBASE_CONFIG = {
 }
 
 // Versão dos Termos de uso (termos.html). Ao subir a versão, cada cliente aceita de novo na próxima entrada.
-const TERMOS_VERSAO = '1.0'
+const TERMOS_VERSAO = '1.1'
 
 // Aviso por e-mail quando alguém cria conta. Vai só o aviso, sem nome nem e-mail do cliente:
 // os dados da conta ficam no painel (admin.html). Vazio = sem e-mail.
