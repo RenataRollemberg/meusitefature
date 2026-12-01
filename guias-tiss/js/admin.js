@@ -58,6 +58,25 @@
     return d ? d.toLocaleDateString('pt-BR') : ''
   }
 
+  // Contagens gravadas pelo app do cliente (sem dados de pacientes), comparadas com o plano.
+  function usoTexto(c) {
+    const u = c.uso
+    if (!u) return '<br><span class="muted">uso: ainda sem contagem</span>'
+    const l = Planos.limites(Object.assign({}, c, { status: 'ativo' }))
+    const passou = function (n, max) { return max != null && n > max }
+    const parte = function (n, max, um, varios) {
+      const t = n + ' ' + (n === 1 ? um : varios) + (max != null ? '/' + max : '')
+      return passou(n, max) ? '<strong class="uso-passou">' + esc(t) + '</strong>' : esc(t)
+    }
+    return '<br><span class="muted uso">' +
+      parte(u.medicos, l && (l.medicosCnpj || l.medicos), 'médico', 'médicos') + ' · ' +
+      parte(u.convenios, l && l.convenios, 'convênio', 'convênios') + ' · ' +
+      esc(u.prestadores + (u.prestadores === 1 ? ' prestador' : ' prestadores')) + ' · ' +
+      esc(u.guias + (u.guias === 1 ? ' guia' : ' guias')) +
+      (u.atualizadoEm ? ' <span title="Atualizado em ' + esc(dataHoraTexto(u.atualizadoEm)) + '">(' + esc(dataTexto(u.atualizadoEm)) + ')</span>' : '') +
+      '</span>'
+  }
+
   // Versão dos termos aceita pelo cliente (TERMOS_VERSAO = a atual, em firebase-config.js).
   function termosTexto(c) {
     if (!c.termosVersao) return '<span class="muted">ainda não aceitou</span>'
@@ -186,7 +205,7 @@
             const plano = Planos.doCliente(c)
             const fat = Planos.faturistaAtivo(c)
             return '<tr><td><strong>' + esc(c.nome || '—') + '</strong>' + (contaNova(c) ? ' <span class="tag amber">Nova</span>' : '') + '<br><span class="mono muted">' + esc(c.id) + '</span></td>' +
-              '<td>' + (plano ? esc(plano.nome) + (plano.id === 'personalizado' ? '<br><span class="muted">' + esc(Planos.limitesTexto(plano)) + '</span>' : '') : '<span class="muted">—</span>') + '</td>' +
+              '<td>' + (plano ? esc(plano.nome) + (plano.id === 'personalizado' ? '<br><span class="muted">' + esc(Planos.limitesTexto(plano)) + '</span>' : '') : '<span class="muted">—</span>') + usoTexto(c) + '</td>' +
               '<td>' + (fat ? Planos.money(c.faturista.valor) + '<br><span class="muted">' + (c.faturista.incluiPlataforma ? 'inclui plataforma' : 'somado ao plano') + '</span>' +
                 (Planos.limites(c) && Planos.limites(c).personalizado ? '<br><span class="muted">' + esc(Planos.limitesTexto(Planos.limites(c))) + '</span>' : '') : '<span class="muted">—</span>') + '</td>' +
               '<td class="num">' + Planos.money(Planos.cobranca(c).total) + '</td>' +

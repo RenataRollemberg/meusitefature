@@ -40,3 +40,4 @@ div.field label.check { font-weight: 400; min-height: 32px; }
 @media (max-width: 860px) {
   .admin-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.uso-passou { color: var(--red); }
