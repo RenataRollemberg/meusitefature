@@ -552,7 +552,12 @@
         return window.Nuvem ? window.Nuvem.iniciar(user) : null
       }).then(function () {
         agendarUso()
-        if (window.Nuvem) window.Nuvem.aoMudar(function (sit) { if (sit === 'salvo') agendarUso() })
+        if (window.Exclusivos) window.Exclusivos.iniciar(user)
+        if (window.Nuvem) window.Nuvem.aoMudar(function (sit) {
+          if (sit !== 'salvo') return
+          agendarUso()
+          if (window.Exclusivos) window.Exclusivos.agendar()
+        })
         raiz.classList.remove('acesso-carregando')
         window.dispatchEvent(new CustomEvent('guias-tiss:dados-atualizados', { detail: { inicial: true } }))
         const dias = diasRestantes(user)
