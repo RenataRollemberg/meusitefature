@@ -34,6 +34,14 @@ service cloud.firestore {
         && emailDoUsuario() == clienteId;
     }
 
+    // Contagens que o app do cliente grava no cadastro (só números, sem dados de pacientes).
+    function usoValido(u) {
+      return u is map
+        && u.keys().hasOnly(['medicos', 'convenios', 'prestadores', 'guias', 'atualizadoEm'])
+        && u.medicos is int && u.convenios is int && u.prestadores is int && u.guias is int
+        && u.atualizadoEm == request.time;
+    }
+
     match /clientes/{clienteId} {
       allow read: if admin() || dono(clienteId);
 
@@ -49,7 +57,8 @@ service cloud.firestore {
 
       allow update: if admin() || (
         dono(clienteId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm', 'uso'])
+        && (!('uso' in request.resource.data.diff(resource.data).affectedKeys()) || usoValido(request.resource.data.uso))
         && (!('aceitoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.aceitoEm == request.time)
         && (!('termosAceitoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.termosAceitoEm == request.time)
       );

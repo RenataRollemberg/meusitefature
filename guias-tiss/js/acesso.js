@@ -61,6 +61,34 @@
     return { medicos: medicos, convenios: convenios, todosNoMesmoCnpj: todosNoMesmoCnpj }
   }
 
+  // Só as contagens (sem nomes nem dados de pacientes) vão para o cadastro do cliente,
+  // para a administradora ver no painel se a conta está dentro do plano.
+  let dbCliente = null
+  let timerUso = null
+  function usoAtual() {
+    if (typeof Db === 'undefined' || !Db.state) return null
+    return {
+      medicos: Db.state.doctors.length,
+      convenios: Db.state.operators.length,
+      prestadores: Db.state.contractors.length,
+      guias: Db.state.guides.length
+    }
+  }
+  function agendarUso() {
+    clearTimeout(timerUso)
+    timerUso = setTimeout(enviarUso, 4000)
+  }
+  function enviarUso() {
+    const u = usoAtual()
+    if (!u || !dbCliente || !cliente || cliente.admin) return
+    const antes = cliente.uso || {}
+    if (['medicos', 'convenios', 'prestadores', 'guias'].every(function (k) { return antes[k] === u[k] })) return
+    const novo = Object.assign({}, u, { atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() })
+    docCliente(dbCliente, emailUsuario).update({ uso: novo })
+      .then(function () { cliente.uso = u })
+      .catch(function () { /* sem internet ou regra antiga: tenta na próxima gravação */ })
+  }
+
   // Situação da conta em relação ao plano pago (null no teste grátis ou sem dados).
   function situacaoLimites() {
     const l = window.Assinatura.limites()
@@ -504,6 +532,7 @@
       emailUsuario = String(user.email || '').trim().toLowerCase()
       carregarCliente(user).then(function (r) {
         cliente = r.dados
+        dbCliente = r.db || null
         // A administradora (ADMIN_EMAILS) usa o app sem período de teste, sem limites e sem cobrança.
         if (typeof ADMIN_EMAILS !== 'undefined' && ADMIN_EMAILS.indexOf(emailUsuario) >= 0) {
           cliente = Object.assign({}, cliente || {}, { status: 'ativo', admin: true })
@@ -522,6 +551,8 @@
         // Dados da conta na nuvem (js/nuvem.js) antes de mostrar o app.
         return window.Nuvem ? window.Nuvem.iniciar(user) : null
       }).then(function () {
+        agendarUso()
+        if (window.Nuvem) window.Nuvem.aoMudar(function (sit) { if (sit === 'salvo') agendarUso() })
         raiz.classList.remove('acesso-carregando')
         window.dispatchEvent(new CustomEvent('guias-tiss:dados-atualizados', { detail: { inicial: true } }))
         const dias = diasRestantes(user)
