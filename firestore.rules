@@ -34,6 +34,15 @@ service cloud.firestore {
         && emailDoUsuario() == clienteId;
     }
 
+    // Conta nova em teste (testeComPlano) escolhe ou troca o plano que pretende usar.
+    // Não vale para plano personalizado (definido pela Remasol).
+    function planoNoTesteValido() {
+      return resource.data.status == 'teste'
+        && resource.data.get('testeComPlano', false) == true
+        && resource.data.get('plano', '') != 'personalizado'
+        && request.resource.data.plano in ['basico', 'basico2', 'clinica', 'premium'];
+    }
+
     // Contagens que o app do cliente grava no cadastro (só números, sem dados de pacientes).
     function usoValido(u) {
       return u is map
@@ -47,7 +56,8 @@ service cloud.firestore {
 
       allow create: if admin() || (
         dono(clienteId)
-        && request.resource.data.keys().hasOnly(['nome', 'email', 'status', 'origem', 'criadoEm', 'termosVersao', 'termosAceitoEm'])
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'status', 'origem', 'criadoEm', 'termosVersao', 'termosAceitoEm', 'testeComPlano'])
+        && (!('testeComPlano' in request.resource.data) || request.resource.data.testeComPlano == true)
         && request.resource.data.email == clienteId
         && request.resource.data.status == 'teste'
         && request.resource.data.origem == 'site'
@@ -57,7 +67,8 @@ service cloud.firestore {
 
       allow update: if admin() || (
         dono(clienteId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm', 'uso'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm', 'uso', 'plano'])
+        && (!('plano' in request.resource.data.diff(resource.data).affectedKeys()) || planoNoTesteValido())
         && (!('uso' in request.resource.data.diff(resource.data).affectedKeys()) || usoValido(request.resource.data.uso))
         && (!('aceitoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.aceitoEm == request.time)
         && (!('termosAceitoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.termosAceitoEm == request.time)

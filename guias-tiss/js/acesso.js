@@ -22,8 +22,10 @@
     cliente: function () { return cliente },
     email: function () { return emailUsuario },
     limites: function () {
-      // No período grátis (30 dias) não há limite de médicos nem de convênios.
-      if (!cliente || cliente.admin || (cliente.status || 'teste') === 'teste') return null
+      if (!cliente || cliente.admin) return null
+      // Período grátis: contas criadas a partir de 01/12/2026 (testeComPlano) testam com os limites do
+      // plano que escolheram; contas mais antigas seguem sem limite no teste.
+      if ((cliente.status || 'teste') === 'teste' && !(cliente.testeComPlano && Planos.doCliente(cliente))) return null
       return Planos.limites(cliente)
     },
     // Chamado antes de cadastrar um convênio novo.
@@ -191,6 +193,57 @@
     return typeof PAGAMENTOS_URL !== 'undefined' && !!PAGAMENTOS_URL
   }
 
+  // Conta nova em teste que escolhe o plano (e testa com os limites dele).
+  function testeComPlano() {
+    return !!(cliente && !cliente.admin && cliente.testeComPlano && (cliente.status || 'teste') === 'teste' && !Planos.personalizado(cliente))
+  }
+
+  function gravarPlanoTeste(id) {
+    if (!dbCliente) return Promise.reject(new Error('Sem conexão. Tente de novo.'))
+    return comTempo(docCliente(dbCliente, emailUsuario).update({ plano: id }), 8000).then(function () { cliente.plano = id })
+  }
+
+  // Primeira entrada de uma conta nova: escolhe o plano que pretende usar.
+  function escolherPlanoTeste() {
+    return new Promise(function (resolve) {
+      const tela = janela(
+        '<h2>Qual plano você pretende usar?</h2>' +
+        '<p>Durante os 30 dias grátis, o Guias TISS funciona com os limites do plano escolhido, como vai ser depois. Você pode trocar de plano quando quiser.</p>' +
+        '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
+          return '<button type="button" class="assinatura-plano" data-escolher="' + esc(p.id) + '">' +
+            '<strong>' + esc(p.nome) + '</strong><span>' + Planos.money(p.mensal) + '/mês</span><small>' + esc(Planos.limitesTexto(p)) + '</small></button>'
+        }).join('') + '</div>' +
+        '<p class="assinatura-nota">Mais de 10 médicos? Escolha o Clínica Premium e fale com a Remasol para um plano sob medida.</p>' +
+        '<p class="assinatura-erro" hidden></p>', true)
+      tela.addEventListener('click', function (e) {
+        const b = e.target.closest && e.target.closest('[data-escolher]')
+        if (!b) return
+        const erro = tela.querySelector('.assinatura-erro')
+        tela.querySelectorAll('[data-escolher]').forEach(function (x) { x.disabled = true })
+        gravarPlanoTeste(b.getAttribute('data-escolher')).then(function () { tela.remove(); resolve() }).catch(function (err) {
+          tela.querySelectorAll('[data-escolher]').forEach(function (x) { x.disabled = false })
+          erro.hidden = false
+          erro.textContent = (err && err.message) || 'Não foi possível salvar. Tente de novo.'
+        })
+      })
+    })
+  }
+
+  // "Usar este no teste" na tela de planos.
+  document.addEventListener('click', function (e) {
+    const b = e.target.closest && e.target.closest('[data-plano-teste]')
+    if (!b) return
+    b.disabled = true
+    b.textContent = 'Trocando…'
+    gravarPlanoTeste(b.getAttribute('data-plano-teste')).then(function () { location.reload() }).catch(function (err) {
+      b.disabled = false
+      b.textContent = 'Usar este no teste'
+      const caixa = b.closest('.acesso-bloqueio__caixa') || document
+      const erro = caixa.querySelector('[data-pagar-erro]')
+      if (erro) { erro.hidden = false; erro.textContent = (err && err.message) || 'Não foi possível trocar o plano.' }
+    })
+  })
+
   function planosHtml() {
     const pers = Planos.personalizado(cliente)
     if (pers) {
@@ -212,10 +265,14 @@
         (c.convenios.length === 1 ? ' convênio' : ' convênios') + ' cadastrados: o plano <strong>' + esc(cobre.nome) + '</strong> cobre tudo.</p>'
       : (c && !cobre ? '<p class="assinatura-nota">Você tem ' + c.medicos.length + ' médicos e ' + c.convenios.length + ' convênios cadastrados, mais do que o maior plano. Fale com a Remasol para um plano sob medida.</p>' : '')
     if (pagamentoAutomatico()) {
-      return aviso + '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
-        return '<div class="assinatura-plano' + (cobre && cobre.id === p.id ? ' recomendado' : '') + '">' +
-          (cobre && cobre.id === p.id ? '<em class="assinatura-selo">Cobre o seu cadastro</em>' : '') +
+      const noTeste = testeComPlano()
+      return aviso + (noTeste ? '<p class="assinatura-nota">Durante o teste grátis valem os limites do plano escolhido. Você pode trocar de plano quando quiser.</p>' : '') +
+        '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
+        const escolhido = noTeste && cliente.plano === p.id
+        return '<div class="assinatura-plano' + (escolhido || (!noTeste && cobre && cobre.id === p.id) ? ' recomendado' : '') + '">' +
+          (escolhido ? '<em class="assinatura-selo">Seu plano no teste</em>' : !noTeste && cobre && cobre.id === p.id ? '<em class="assinatura-selo">Cobre o seu cadastro</em>' : '') +
           '<strong>' + esc(p.nome) + '</strong><span>' + Planos.money(p.mensal) + '/mês</span><small>' + esc(Planos.limitesTexto(p)) + '</small>' +
+          (noTeste && !escolhido ? '<button type="button" class="btn btn-pagar" data-plano-teste="' + esc(p.id) + '">Usar este no teste</button>' : '') +
           '<button type="button" class="btn solid btn-pagar" data-pagar="' + esc(p.id) + '" data-forma="mensal">Pagar 30 dias</button>' +
           '<button type="button" class="btn btn-pagar" data-pagar="' + esc(p.id) + '" data-forma="assinatura">Assinar no cartão</button>' +
           '</div>'
@@ -309,7 +366,10 @@
       etiqueta = plano ? (plano.id === 'personalizado' ? 'Plano personalizado' : plano.nome) : 'Assinatura ativa'
       if (pagoAte()) etiqueta += vencido() ? ' · venceu' : ' · até ' + dataCurta(pagoAte())
     }
-    else etiqueta = dias === 0 ? 'Teste encerrado' : dias === 1 ? 'Teste: último dia' : 'Teste: ' + dias + ' dias restantes'
+    else {
+      etiqueta = dias === 0 ? 'Teste encerrado' : dias === 1 ? 'Teste: último dia' : 'Teste: ' + dias + ' dias restantes'
+      if (testeComPlano() && plano) etiqueta += ' · ' + plano.nome
+    }
 
     const excesso = (function () { const x = situacaoLimites(); return x && x.excedeu ? x : null })()
     const faixa = document.createElement('div')
@@ -473,6 +533,8 @@
           email: user.email.toLowerCase(),
           status: 'teste',
           origem: 'site',
+          // Regra de 01/12/2026: conta nova escolhe o plano e testa com os limites dele.
+          testeComPlano: true,
           criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
           // aceite feito na caixa "Li e aceito" ao criar a conta (entrar.html)
           termosVersao: TERMOS_VERSAO,
@@ -546,6 +608,10 @@
         if (cliente && r.db && cliente.termosVersao !== TERMOS_VERSAO) {
           raiz.classList.remove('acesso-carregando')
           return novoAceite(r.db, auth, user)
+        }
+        if (r.db && testeComPlano() && !cliente.plano) {
+          raiz.classList.remove('acesso-carregando')
+          return escolherPlanoTeste()
         }
       }).then(function () {
         // Dados da conta na nuvem (js/nuvem.js) antes de mostrar o app.
