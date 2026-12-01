@@ -123,3 +123,12 @@ div.assinatura-plano:hover { border-color: var(--line); background: none; }
 .assinatura-selo { font-style: normal; font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--green, #1a7f4b); border-radius: 999px; padding: 2px 8px; align-self: flex-start; }
 .conta-excesso { margin: 8px 0 0; padding: 8px; border-radius: 8px; background: #fdecec; color: #9b1c1c; font-size: 0.8rem; line-height: 1.35; }
 .conta-excesso button { font-weight: 700; text-decoration: underline; }
+
+/* Monte seu plano */
+.monte { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 6px; }
+.monte__campo { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.9rem; }
+.monte__campo input { font: inherit; font-family: var(--font-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; box-sizing: border-box; }
+.monte__campo small { font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.monte__cartao { border-style: dashed; }
+.monte__pedido { color: var(--ink) !important; font-weight: 600; }
+@media (max-width: 480px) { .monte { grid-template-columns: 1fr; } }

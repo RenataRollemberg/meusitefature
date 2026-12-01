@@ -40,7 +40,18 @@ service cloud.firestore {
       return resource.data.status == 'teste'
         && resource.data.get('testeComPlano', false) == true
         && resource.data.get('plano', '') != 'personalizado'
-        && request.resource.data.plano in ['basico', 'basico2', 'clinica', 'premium'];
+        && (request.resource.data.plano in ['basico', 'basico2', 'clinica', 'premium']
+          || (request.resource.data.plano == 'sobmedida' && request.resource.data.get('planoSolicitado', null) != null));
+    }
+
+    // "Monte seu plano": quantidades pedidas pelo cliente.
+    function pedidoValido(p) {
+      return p is map
+        && p.keys().hasOnly(['prestadores', 'medicos', 'convenios', 'pedidoEm'])
+        && p.prestadores is int && p.medicos is int && p.convenios is int
+        && p.prestadores >= 1 && p.medicos >= 1 && p.convenios >= 1
+        && p.prestadores <= 999 && p.medicos <= 999 && p.convenios <= 999
+        && p.pedidoEm == request.time;
     }
 
     // Contagens que o app do cliente grava no cadastro (só números, sem dados de pacientes).
@@ -67,7 +78,8 @@ service cloud.firestore {
 
       allow update: if admin() || (
         dono(clienteId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm', 'uso', 'plano'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceitoEm', 'termosVersao', 'termosAceitoEm', 'uso', 'plano', 'planoSolicitado'])
+        && (!('planoSolicitado' in request.resource.data.diff(resource.data).affectedKeys()) || pedidoValido(request.resource.data.planoSolicitado))
         && (!('plano' in request.resource.data.diff(resource.data).affectedKeys()) || planoNoTesteValido())
         && (!('uso' in request.resource.data.diff(resource.data).affectedKeys()) || usoValido(request.resource.data.uso))
         && (!('aceitoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.aceitoEm == request.time)

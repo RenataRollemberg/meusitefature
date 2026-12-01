@@ -51,13 +51,31 @@ const Planos = (function () {
       nome: 'Personalizado',
       mensal: Number(cliente.personalizadoValor),
       medicos: n(cliente.personalizadoMedicos),
-      convenios: n(cliente.personalizadoConvenios)
+      convenios: n(cliente.personalizadoConvenios),
+      prestadores: n(cliente.personalizadoPrestadores)
+    }
+  }
+
+  // "Monte seu plano": o cliente pediu quantidades (planoSolicitado) e aguarda a proposta da Remasol.
+  // No teste, valem as quantidades pedidas. Não tem preço e não pode ser pago até virar Personalizado.
+  function sobMedida(cliente) {
+    const p = cliente && cliente.planoSolicitado
+    if (!cliente || cliente.plano !== 'sobmedida' || !p) return null
+    const n = function (v) { return Number(v) > 0 ? Number(v) : null }
+    return {
+      id: 'sobmedida',
+      nome: 'Sob medida (aguardando proposta)',
+      mensal: 0,
+      aguardando: true,
+      medicos: n(p.medicos),
+      convenios: n(p.convenios),
+      prestadores: n(p.prestadores)
     }
   }
 
   // O plano do cliente: um dos planos da lista ou o personalizado.
   function doCliente(cliente) {
-    return personalizado(cliente) || get(cliente && cliente.plano)
+    return personalizado(cliente) || sobMedida(cliente) || get(cliente && cliente.plano)
   }
 
   function money(value) {
@@ -71,7 +89,8 @@ const Planos = (function () {
   // Aceita um plano ou o resultado de limites(). null = sem limite.
   function limitesTexto(l) {
     const cnpj = l.medicosCnpj ? ' (ou até ' + l.medicosCnpj + ' no mesmo CNPJ)' : ''
-    return (l.medicos == null ? 'médicos sem limite' : plural(l.medicos, 'médico', 'médicos') + cnpj) + ' · ' +
+    return (l.prestadores ? plural(l.prestadores, 'prestador', 'prestadores') + ' · ' : '') +
+      (l.medicos == null ? 'médicos sem limite' : plural(l.medicos, 'médico', 'médicos') + cnpj) + ' · ' +
       (l.convenios == null ? 'convênios sem limite' : plural(l.convenios, 'convênio', 'convênios'))
   }
 
@@ -88,14 +107,16 @@ const Planos = (function () {
     const conveniosFat = fat && Number(fat.convenios) > 0 ? Number(fat.convenios) : null
     const medicos = medicosFat !== null ? medicosFat : plano ? plano.medicos : null
     const convenios = conveniosFat !== null ? conveniosFat : plano ? plano.convenios : null
-    if (medicos === null && convenios === null) return null
+    const prestadores = plano && plano.prestadores ? plano.prestadores : null
+    if (medicos === null && convenios === null && prestadores === null) return null
     return {
       medicos: medicos,
+      prestadores: prestadores,
       // Médicos a mais quando todos ficam no mesmo CNPJ (só vale o do plano, não a liberação do Faturista).
       medicosCnpj: medicosFat === null && plano && plano.medicosCnpj ? plano.medicosCnpj : null,
       convenios: convenios,
       plano: plano,
-      personalizado: medicosFat !== null || conveniosFat !== null || !!(plano && plano.id === 'personalizado')
+      personalizado: medicosFat !== null || conveniosFat !== null || !!(plano && (plano.id === 'personalizado' || plano.id === 'sobmedida'))
     }
   }
 
@@ -106,7 +127,7 @@ const Planos = (function () {
     let total = 0
     const fat = faturistaAtivo(cliente) ? cliente.faturista : null
     const incluiPlataforma = !!(fat && fat.incluiPlataforma)
-    if (plano && !incluiPlataforma) {
+    if (plano && !incluiPlataforma && !plano.aguardando) {
       linhas.push({ texto: plano.id === 'personalizado' ? 'Plano personalizado' : 'Plano ' + plano.nome, valor: plano.mensal })
       total += plano.mensal
     }
@@ -135,6 +156,7 @@ const Planos = (function () {
     LINKS_FATURISTA: LINKS_FATURISTA,
     get: get,
     personalizado: personalizado,
+    sobMedida: sobMedida,
     doCliente: doCliente,
     money: money,
     limitesTexto: limitesTexto,
