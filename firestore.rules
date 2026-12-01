@@ -57,6 +57,24 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
+    // Coleção "dados": guias, beneficiários, convênios, prestadores e lotes de cada conta
+    // (documento = e-mail do login; o conteúdo vai dividido em "partes").
+    // Só o próprio dono lê e grava — nem a administradora vê os dados dos pacientes.
+    match /dados/{clienteId} {
+      allow read, delete: if dono(clienteId);
+      allow create, update: if dono(clienteId)
+        && request.resource.data.keys().hasOnly(['versao', 'partes', 'dispositivo', 'atualizadoEm'])
+        && request.resource.data.partes is int && request.resource.data.partes <= 50
+        && request.resource.data.atualizadoEm == request.time;
+
+      match /partes/{parte} {
+        allow read, delete: if dono(clienteId);
+        allow create, update: if dono(clienteId)
+          && request.resource.data.keys().hasOnly(['texto', 'versao'])
+          && request.resource.data.texto is string;
+      }
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;

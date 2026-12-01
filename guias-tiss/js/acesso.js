@@ -372,6 +372,7 @@
     return new Promise(function (resolve) {
       const tela = janela(
         '<h2>' + (cliente.termosVersao ? 'Atualizamos os termos de uso' : 'Termos de uso') + '</h2>' +
+        (cliente.termosVersao ? '<p><strong>O que mudou:</strong> as suas guias, beneficiários, convênios e prestadores agora ficam guardados <strong>na nuvem da sua conta</strong>. Eles não se perdem se o navegador for limpo e aparecem em qualquer computador em que você entrar. Só o seu login tem acesso.</p>' : '') +
         '<p>Para continuar usando o Guias TISS, leia e aceite os termos. Eles explicam o que a plataforma faz, as responsabilidades de cada lado e como cuidamos dos dados.</p>' +
         aceiteHtml() +
         '<p class="assinatura-erro" hidden></p>' +
@@ -518,7 +519,11 @@
           return novoAceite(r.db, auth, user)
         }
       }).then(function () {
+        // Dados da conta na nuvem (js/nuvem.js) antes de mostrar o app.
+        return window.Nuvem ? window.Nuvem.iniciar(user) : null
+      }).then(function () {
         raiz.classList.remove('acesso-carregando')
+        window.dispatchEvent(new CustomEvent('guias-tiss:dados-atualizados', { detail: { inicial: true } }))
         const dias = diasRestantes(user)
         faixaConta(auth, user, dias)
         if (cliente && cliente.admin) return
