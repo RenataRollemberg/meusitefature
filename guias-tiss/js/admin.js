@@ -58,6 +58,15 @@
     return d ? d.toLocaleDateString('pt-BR') : ''
   }
 
+  // Versão dos termos aceita pelo cliente (TERMOS_VERSAO = a atual, em firebase-config.js).
+  function termosTexto(c) {
+    if (!c.termosVersao) return '<span class="muted">ainda não aceitou</span>'
+    const atual = typeof TERMOS_VERSAO === 'undefined' || c.termosVersao === TERMOS_VERSAO
+    return (atual ? '<span class="tag teal">' : '<span class="tag amber">') + 'v' + esc(c.termosVersao) + '</span>' +
+      (c.termosAceitoEm ? '<br><span class="muted">em ' + esc(dataTexto(c.termosAceitoEm)) + '</span>' : '') +
+      (atual ? '' : '<br><span class="muted">aceita a v' + esc(TERMOS_VERSAO) + ' no próximo acesso</span>')
+  }
+
   function statusTag(c) {
     const s = c.status || 'teste'
     const label = (Planos.STATUS.find(function (x) { return x.value === s }) || { label: s }).label
@@ -167,7 +176,7 @@
         : '') +
       '<div class="filters"><label class="field">Buscar<input id="busca" placeholder="Nome ou e-mail" value="' + esc(filtro) + '"></label></div>' +
       '<div class="table-wrap">' + (lista.length
-        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th></th></tr></thead><tbody>' +
+        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th>Termos</th><th></th></tr></thead><tbody>' +
           lista.map(function (c) {
             const plano = Planos.doCliente(c)
             const fat = Planos.faturistaAtivo(c)
@@ -179,6 +188,7 @@
               '<td>' + statusTag(c) + (c.status === 'teste' && c.testeAte ? '<br><span class="muted">até ' + esc(dataTexto(c.testeAte)) + '</span>' : '') + (c.status === 'ativo' && c.pagoAte ? '<br><span class="muted">pago até ' + esc(dataTexto(c.pagoAte)) + (c.formaPagamento === 'assinatura' ? ' · cartão automático' : '') + '</span>' : '') + '</td>' +
               '<td class="nowrap">' + (c.criadoEm ? esc(dataTexto(c.criadoEm)) : '<span class="muted">—</span>') + '</td>' +
               '<td>' + (c.aceitoEm ? esc(dataTexto(c.aceitoEm)) : c.origem === 'site' ? '<span class="muted">criou sozinho</span>' : '<span class="muted">ainda não entrou</span>') + '</td>' +
+              '<td>' + termosTexto(c) + '</td>' +
               '<td><button class="btn small" data-editar="' + esc(c.id) + '">Editar</button></td></tr>'
           }).join('') + '</tbody></table>'
         : '<p class="empty">' + (clientes.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Clique em "Cadastrar cliente".') + '</p>') +
