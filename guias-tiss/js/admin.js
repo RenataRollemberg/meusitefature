@@ -63,8 +63,13 @@
     if (!c.termosVersao) return '<span class="muted">ainda não aceitou</span>'
     const atual = typeof TERMOS_VERSAO === 'undefined' || c.termosVersao === TERMOS_VERSAO
     return (atual ? '<span class="tag teal">' : '<span class="tag amber">') + 'v' + esc(c.termosVersao) + '</span>' +
-      (c.termosAceitoEm ? '<br><span class="muted">em ' + esc(dataTexto(c.termosAceitoEm)) + '</span>' : '') +
+      (c.termosAceitoEm ? '<br><span class="muted">em ' + esc(dataHoraTexto(c.termosAceitoEm)) + '</span>' : '') +
       (atual ? '' : '<br><span class="muted">aceita a v' + esc(TERMOS_VERSAO) + ' no próximo acesso</span>')
+  }
+
+  function dataHoraTexto(valor) {
+    const d = paraData(valor)
+    return d ? d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''
   }
 
   function statusTag(c) {
