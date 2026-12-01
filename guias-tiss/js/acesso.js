@@ -35,6 +35,13 @@
       throw new Error(quemPermite(l) + ' permite ' + l.convenios + (l.convenios === 1 ? ' convênio' : ' convênios') +
         '. Para cadastrar mais, fale com a Remasol.')
     },
+    // Chamado antes de cadastrar um prestador (contratado) novo.
+    checarNovoPrestador: function (quantidadeAtual) {
+      const l = window.Assinatura.limites()
+      if (!l || !l.prestadores || quantidadeAtual < l.prestadores) return
+      throw new Error(quemPermite(l) + ' permite ' + l.prestadores + (l.prestadores === 1 ? ' prestador' : ' prestadores') +
+        '. Para cadastrar mais, troque de plano ou fale com a Remasol.')
+    },
     // Chamado antes de cadastrar um médico novo.
     // mesmoCnpj: o médico novo vai para um contratado por CNPJ onde já estão todos os médicos da conta.
     checarNovoMedico: function (quantidadeAtual, mesmoCnpj) {
@@ -212,10 +219,12 @@
         '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
           return '<button type="button" class="assinatura-plano" data-escolher="' + esc(p.id) + '">' +
             '<strong>' + esc(p.nome) + '</strong><span>' + Planos.money(p.mensal) + '/mês</span><small>' + esc(Planos.limitesTexto(p)) + '</small></button>'
-        }).join('') + '</div>' +
-        '<p class="assinatura-nota">Mais de 10 médicos? Escolha o Clínica Premium e fale com a Remasol para um plano sob medida.</p>' +
+        }).join('') +
+        '<button type="button" class="assinatura-plano monte__cartao" data-escolher-monte><strong>Monte seu plano</strong><small>Diga quantos prestadores, médicos e convênios precisa e receba uma proposta.</small></button>' +
+        '</div>' +
         '<p class="assinatura-erro" hidden></p>', true)
       tela.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('[data-escolher-monte]')) return ligarMonte(tela, resolve)
         const b = e.target.closest && e.target.closest('[data-escolher]')
         if (!b) return
         const erro = tela.querySelector('.assinatura-erro')
@@ -227,6 +236,80 @@
         })
       })
     })
+  }
+
+  // ----- "Monte seu plano": o cliente diz quantos prestadores, médicos e convênios quer;
+  // no teste, passa a valer isso; a Remasol recebe o pedido no WhatsApp e manda a proposta.
+  function formMonteHtml() {
+    const p = (cliente && cliente.planoSolicitado) || {}
+    const campo = function (id, rotulo, valor, dica) {
+      return '<label class="monte__campo">' + rotulo + '<input type="number" min="1" max="999" step="1" inputmode="numeric" data-monte="' + id + '" value="' + esc(valor || '') + '"><small>' + dica + '</small></label>'
+    }
+    return '<h2>Monte seu plano</h2>' +
+      '<p>Diga quanto você precisa. A Remasol prepara uma proposta e fala com você pelo WhatsApp' +
+      (testeComPlano() || (cliente && cliente.plano === 'sobmedida') ? '. Enquanto isso, o teste grátis segue com essas quantidades.' : '.') + '</p>' +
+      '<div class="monte">' +
+      campo('prestadores', 'Prestadores', p.prestadores, 'Clínicas (CNPJ) e médicos que faturam no próprio CPF') +
+      campo('medicos', 'Médicos', p.medicos, 'Profissionais que atendem') +
+      campo('convenios', 'Convênios', p.convenios, 'Operadoras que você fatura') +
+      '</div><p class="assinatura-erro" hidden></p>' +
+      '<button type="button" class="btn solid" data-monte-enviar>Enviar pedido</button>'
+  }
+
+  function textoPedido(p) {
+    return 'Olá! Quero montar meu plano no Guias TISS.\n' +
+      'Conta: ' + emailUsuario + (cliente && cliente.nome ? '\nNome: ' + cliente.nome : '') + '\n' +
+      'Prestadores: ' + p.prestadores + '\nMédicos: ' + p.medicos + '\nConvênios: ' + p.convenios
+  }
+
+  // Liga o formulário dentro de uma janela. depois() roda quando o cliente termina.
+  function ligarMonte(tela, depois) {
+    const caixa = tela.querySelector('.acesso-bloqueio__caixa')
+    caixa.innerHTML = formMonteHtml()
+    caixa.querySelector('[data-monte-enviar]').addEventListener('click', function (e) {
+      const erro = caixa.querySelector('.assinatura-erro')
+      const valor = function (k) { return Number(caixa.querySelector('[data-monte="' + k + '"]').value) }
+      const pedido = { prestadores: valor('prestadores'), medicos: valor('medicos'), convenios: valor('convenios') }
+      const ok = ['prestadores', 'medicos', 'convenios'].every(function (k) { return Number.isInteger(pedido[k]) && pedido[k] >= 1 && pedido[k] <= 999 })
+      if (!ok) { erro.hidden = false; erro.textContent = 'Informe números inteiros a partir de 1 nos três campos.'; return }
+      if (!dbCliente) { erro.hidden = false; erro.textContent = 'Sem conexão. Tente de novo.'; return }
+      e.target.disabled = true
+      const dados = { planoSolicitado: Object.assign({}, pedido, { pedidoEm: firebase.firestore.FieldValue.serverTimestamp() }) }
+      if (testeComPlano() || (cliente && cliente.plano === 'sobmedida')) dados.plano = 'sobmedida'
+      comTempo(docCliente(dbCliente, emailUsuario).update(dados), 8000).then(function () {
+        cliente.planoSolicitado = pedido
+        if (dados.plano) cliente.plano = dados.plano
+        caixa.innerHTML = '<h2>Pedido registrado</h2>' +
+          '<p><strong>' + esc(Planos.limitesTexto(pedido)) + '</strong></p>' +
+          '<p>Agora envie o pedido para a Remasol pelo WhatsApp. É só tocar no botão e enviar a mensagem que já vem pronta.</p>' +
+          '<a class="btn solid" target="_blank" rel="noopener" data-monte-whats href="' + esc(linkWhats(textoPedido(pedido))) + '">Enviar pedido no WhatsApp</a>' +
+          '<p><button type="button" class="entrar__link" data-monte-fim>Continuar</button></p>'
+        const fim = function () { tela.remove(); depois() }
+        caixa.querySelector('[data-monte-fim]').addEventListener('click', fim)
+        caixa.querySelector('[data-monte-whats]').addEventListener('click', function () { setTimeout(fim, 300) })
+      }).catch(function (err) {
+        e.target.disabled = false
+        erro.hidden = false
+        erro.textContent = (err && err.message) || 'Não foi possível enviar. Tente de novo.'
+      })
+    })
+  }
+
+  // Botão "Monte seu plano" na tela de planos.
+  document.addEventListener('click', function (e) {
+    const b = e.target.closest && e.target.closest('[data-monte-abrir]')
+    if (!b) return
+    const aberta = b.closest('.acesso-bloqueio')
+    const tela = janela('', !!aberta && aberta.querySelector('[data-sair]') !== null)
+    ligarMonte(tela, function () { location.reload() })
+  })
+
+  function monteCartaoHtml() {
+    const p = cliente && cliente.planoSolicitado
+    return '<div class="assinatura-plano monte__cartao">' +
+      '<strong>Monte seu plano</strong><small>Escolha quantos prestadores, médicos e convênios precisa e receba uma proposta.</small>' +
+      (p ? '<small class="monte__pedido">Seu pedido: ' + esc(Planos.limitesTexto(p)) + ' · aguardando proposta</small>' : '') +
+      '<button type="button" class="btn btn-pagar" data-monte-abrir>' + (p ? 'Alterar pedido' : 'Montar meu plano') + '</button></div>'
   }
 
   // "Usar este no teste" na tela de planos.
@@ -243,6 +326,12 @@
       if (erro) { erro.hidden = false; erro.textContent = (err && err.message) || 'Não foi possível trocar o plano.' }
     })
   })
+
+  function pedidoHtml() {
+    const sm = Planos.sobMedida(cliente)
+    return sm ? '<p class="assinatura-nota"><strong>Plano sob medida:</strong> ' + esc(Planos.limitesTexto(sm)) +
+      '. A Remasol vai mandar a proposta pelo WhatsApp. Se preferir, você já pode assinar um dos planos abaixo.</p>' : ''
+  }
 
   function planosHtml() {
     const pers = Planos.personalizado(cliente)
@@ -266,7 +355,7 @@
       : (c && !cobre ? '<p class="assinatura-nota">Você tem ' + c.medicos.length + ' médicos e ' + c.convenios.length + ' convênios cadastrados, mais do que o maior plano. Fale com a Remasol para um plano sob medida.</p>' : '')
     if (pagamentoAutomatico()) {
       const noTeste = testeComPlano()
-      return aviso + (noTeste ? '<p class="assinatura-nota">Durante o teste grátis valem os limites do plano escolhido. Você pode trocar de plano quando quiser.</p>' : '') +
+      return aviso + pedidoHtml() + (noTeste ? '<p class="assinatura-nota">Durante o teste grátis valem os limites do plano escolhido. Você pode trocar de plano quando quiser.</p>' : '') +
         '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
         const escolhido = noTeste && cliente.plano === p.id
         return '<div class="assinatura-plano' + (escolhido || (!noTeste && cobre && cobre.id === p.id) ? ' recomendado' : '') + '">' +
@@ -276,13 +365,13 @@
           '<button type="button" class="btn solid btn-pagar" data-pagar="' + esc(p.id) + '" data-forma="mensal">Pagar 30 dias</button>' +
           '<button type="button" class="btn btn-pagar" data-pagar="' + esc(p.id) + '" data-forma="assinatura">Assinar no cartão</button>' +
           '</div>'
-      }).join('') + '</div>' +
+      }).join('') + monteCartaoHtml() + '</div>' +
         '<p class="assinatura-nota"><strong>Pagar 30 dias:</strong> Pix, boleto ou cartão; cada pagamento libera mais 30 dias. ' +
         '<strong>Assinar no cartão:</strong> cobrança automática todo mês; cancele quando quiser no Mercado Pago. ' +
         'Use no Mercado Pago o mesmo e-mail da sua conta do Guias TISS.</p>' +
         '<p class="assinatura-erro" data-pagar-erro hidden></p>'
     }
-    return aviso + '<div class="assinatura-planos">' + Planos.lista.map(function (p) {
+    return aviso + pedidoHtml() + '<div class="assinatura-planos">' + monteCartaoHtml() + Planos.lista.map(function (p) {
       return '<a class="assinatura-plano' + (cobre && cobre.id === p.id ? ' recomendado' : '') + '" target="_blank" rel="noopener" href="' +
         esc(p.link || linkWhats('Olá! Quero assinar o Guias TISS no plano ' + p.nome + '.')) + '">' +
         '<strong>' + esc(p.nome) + '</strong><span>' + Planos.money(p.mensal) + '/mês</span><small>' + esc(Planos.limitesTexto(p)) + '</small></a>'

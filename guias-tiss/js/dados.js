@@ -417,6 +417,7 @@ const Repo = {
     if (id) {
       saved = Object.assign(Repo.contractor(id), data)
     } else {
+      if (window.Assinatura && window.Assinatura.checarNovoPrestador) window.Assinatura.checarNovoPrestador(Db.state.contractors.length)
       saved = Object.assign({ id: Db.nextId('contractor'), doctorIds: [], byOperator: {} }, data)
       Db.state.contractors.push(saved)
     }
