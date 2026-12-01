@@ -217,6 +217,8 @@
   }
 
   window.addEventListener('hashchange', render)
+  // Avisos de outros módulos (ex.: prestador que já está em outra conta).
+  window.addEventListener('guias-tiss:aviso', function (e) { if (e.detail) toast(e.detail, true) })
   if (window.Nuvem) window.Nuvem.aoMudar(updateStorageNote)
   // Dados trocados pela nuvem (ao entrar ou vindos de outro computador): redesenha a tela,
   // menos no meio de um formulário (para não perder o que está sendo digitado).
@@ -1819,12 +1821,20 @@
     toggleType()
     $('#f').addEventListener('submit', function (e) {
       e.preventDefault()
-      try {
-        const saved = Repo.saveContractor(id, { type: $('#ctype').value, name: $('#cname').value, cnpj: $('#cnpj').value, cnes: $('#cnes').value })
+      const dadosContratado = { type: $('#ctype').value, name: $('#cname').value, cnpj: $('#cnpj').value, cnes: $('#cnes').value }
+      const botao = e.target.querySelector('button[type="submit"]')
+      // CNPJ só pode estar em uma conta do Guias TISS (js/exclusivos.js).
+      const checar = dadosContratado.type === 'cnpj' && window.Exclusivos ? window.Exclusivos.checarCnpj(dadosContratado.cnpj) : Promise.resolve()
+      if (botao) botao.disabled = true
+      checar.then(function () {
+        const saved = Repo.saveContractor(id, dadosContratado)
         Repo.setCurrent(saved.id)
         toast('Contratado salvo.')
         go('#prestador')
-      } catch (err) { showError($('#msg'), err) }
+      }).catch(function (err) {
+        if (botao) botao.disabled = false
+        showError($('#msg'), err)
+      })
     })
     if (id) {
       $('#del').addEventListener('click', function () {
@@ -1867,11 +1877,14 @@
     if ($('#add-doctor')) {
       $('#add-doctor').addEventListener('change', function (e) {
         if (!e.target.value) return
-        try {
+        const medico = Repo.doctor(Number(e.target.value))
+        // Médico em contratado por CPF só pode estar em uma conta do Guias TISS (js/exclusivos.js).
+        const checar = c.type === 'cpf' && medico && window.Exclusivos ? window.Exclusivos.checarCpf(medico.contractorCpf) : Promise.resolve()
+        checar.then(function () {
           Repo.addDoctorTo(c.id, Number(e.target.value))
           toast('Médico adicionado.')
           viewPrestador()
-        } catch (err) { showError($('#msg'), err) }
+        }).catch(function (err) { showError($('#msg'), err) })
       })
     }
     $$('[data-remove-doctor]').forEach(function (b) {
@@ -1909,14 +1922,26 @@
       '<a class="btn" href="#prestador">Voltar</a></div></form>'
     $('#f').addEventListener('submit', function (e) {
       e.preventDefault()
-      try {
-        Repo.saveDoctor(id, {
-          professionalName: $('#pname').value.trim(), councilCode: $('#council').value, councilNumber: $('#cnumber').value.trim(),
-          councilUf: $('#uf').value, cbos: $('#cbos').value, contractorCpf: $('#cpf').value.trim()
-        }, id ? null : Repo.current().id)
+      const dadosMedico = {
+        professionalName: $('#pname').value.trim(), councilCode: $('#council').value, councilNumber: $('#cnumber').value.trim(),
+        councilUf: $('#uf').value, cbos: $('#cbos').value, contractorCpf: $('#cpf').value.trim()
+      }
+      // Médico que fatura no próprio CPF só pode estar em uma conta do Guias TISS (js/exclusivos.js).
+      const atual = Repo.current()
+      const porCpf = id
+        ? Db.state.contractors.some(function (x) { return x.type === 'cpf' && x.doctorIds.indexOf(id) >= 0 })
+        : !!(atual && atual.type === 'cpf')
+      const checar = porCpf && window.Exclusivos ? window.Exclusivos.checarCpf(dadosMedico.contractorCpf) : Promise.resolve()
+      const botao = e.target.querySelector('button[type="submit"]')
+      if (botao) botao.disabled = true
+      checar.then(function () {
+        Repo.saveDoctor(id, dadosMedico, id ? null : Repo.current().id)
         toast('Dados do médico salvos.')
         go('#prestador')
-      } catch (err) { showError($('#msg'), err) }
+      }).catch(function (err) {
+        if (botao) botao.disabled = false
+        showError($('#msg'), err)
+      })
     })
   }
 
