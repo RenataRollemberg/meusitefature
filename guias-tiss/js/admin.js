@@ -229,11 +229,12 @@
         : '') +
       '<div class="filters"><label class="field">Buscar<input id="busca" placeholder="Nome ou e-mail" value="' + esc(filtro) + '"></label></div>' +
       '<div class="table-wrap">' + (lista.length
-        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th>Termos</th><th>Acessos</th><th></th></tr></thead><tbody>' +
+        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th>Termos</th><th>Acessos</th></tr></thead><tbody>' +
           lista.map(function (c) {
             const plano = Planos.doCliente(c)
             const fat = Planos.faturistaAtivo(c)
-            return '<tr><td><strong>' + esc(c.nome || '—') + '</strong>' + (contaNova(c) ? ' <span class="tag amber">Nova</span>' : '') + '<br><span class="mono muted">' + esc(c.id) + '</span></td>' +
+            return '<tr><td><strong>' + esc(c.nome || '—') + '</strong>' + (contaNova(c) ? ' <span class="tag amber">Nova</span>' : '') + '<br><span class="mono muted">' + esc(c.id) + '</span>' +
+              '<br><button class="btn small" data-editar="' + esc(c.id) + '" style="margin-top:6px">Editar</button></td>' +
               '<td>' + (plano ? esc(plano.nome) + (plano.id === 'personalizado' || plano.id === 'sobmedida' ? '<br><span class="muted">' + esc(Planos.limitesTexto(plano)) + '</span>' : '') : '<span class="muted">—</span>') + usoTexto(c) +
                 (c.planoSolicitado && c.plano !== 'sobmedida' ? '<br><span class="muted">pediu: ' + esc(Planos.limitesTexto(c.planoSolicitado)) + '</span>' : '') + '</td>' +
               '<td>' + (fat ? Planos.money(c.faturista.valor) + '<br><span class="muted">' + (c.faturista.incluiPlataforma ? 'inclui plataforma' : 'somado ao plano') + '</span>' +
@@ -243,8 +244,7 @@
               '<td class="nowrap">' + (c.criadoEm ? esc(dataTexto(c.criadoEm)) : '<span class="muted">—</span>') + '</td>' +
               '<td>' + (c.aceitoEm ? esc(dataTexto(c.aceitoEm)) : c.origem === 'site' ? '<span class="muted">criou sozinho</span>' : '<span class="muted">ainda não entrou</span>') + '</td>' +
               '<td>' + termosTexto(c) + '</td>' +
-              '<td>' + acessosTexto(c) + '</td>' +
-              '<td><button class="btn small" data-editar="' + esc(c.id) + '">Editar</button></td></tr>'
+              '<td>' + acessosTexto(c) + '</td></tr>'
           }).join('') + '</tbody></table>'
         : '<p class="empty">' + (clientes.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Clique em "Cadastrar cliente".') + '</p>') +
       '</div>'
