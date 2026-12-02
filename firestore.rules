@@ -122,6 +122,27 @@ service cloud.firestore {
       allow delete: if admin() || (logado() && resource.data.dono == emailDoUsuario());
     }
 
+    // Acessos: cada navegador que entra no login (código do aparelho, navegador, sistema, último acesso).
+    // O cliente grava os seus; a Remasol lê todos no painel.
+    match /clientes/{clienteId}/acessos/{aparelho} {
+      allow read: if admin() || dono(clienteId);
+      allow delete: if admin();
+      allow create: if dono(clienteId)
+        && request.resource.data.keys().hasOnly(['navegador', 'sistema', 'primeiroEm', 'ultimoEm'])
+        && request.resource.data.navegador is string && request.resource.data.navegador.size() <= 20
+        && request.resource.data.sistema is string && request.resource.data.sistema.size() <= 20
+        && request.resource.data.primeiroEm == request.time
+        && request.resource.data.ultimoEm == request.time;
+      allow update: if dono(clienteId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['navegador', 'sistema', 'ultimoEm'])
+        && request.resource.data.navegador is string && request.resource.data.navegador.size() <= 20
+        && request.resource.data.sistema is string && request.resource.data.sistema.size() <= 20
+        && request.resource.data.ultimoEm == request.time;
+    }
+    match /{caminho=**}/acessos/{aparelho} {
+      allow read: if admin();
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;
