@@ -361,11 +361,15 @@ const Impressao = (function () {
   }
 
   // Abre a guia numa janela própria e chama a impressão do navegador.
-  function print(guide) {
+  // janela: aberta antes (no clique), quando a guia ainda está sendo gravada na nuvem.
+  function print(guide, janela) {
     // Não imprime guia com o "Código na Operadora" em branco.
     const problem = Repo.guideProblem(guide)
-    if (problem) throw new Error(problem + ' Complete em Convênios para imprimir a guia.')
-    const win = window.open('', '_blank')
+    if (problem) {
+      if (janela) janela.close()
+      throw new Error(problem + ' Complete em Convênios para imprimir a guia.')
+    }
+    const win = janela || window.open('', '_blank')
     if (!win) throw new Error('O navegador bloqueou a janela de impressão. Permita pop-ups para esta página.')
     win.document.open()
     win.document.write(guideHtml(guide))
@@ -374,5 +378,16 @@ const Impressao = (function () {
     setTimeout(function () { win.print() }, 250)
   }
 
-  return { guideHtml: guideHtml, print: print }
+  // Abre a janela já no clique (o navegador só deixa abrir janela no clique) com "Preparando…".
+  function abrirJanela() {
+    const win = window.open('', '_blank')
+    if (win) {
+      win.document.open()
+      win.document.write('<!doctype html><meta charset="utf-8"><title>Preparando a guia…</title><p style="font-family:sans-serif;padding:24px">Preparando a guia para impressão…</p>')
+      win.document.close()
+    }
+    return win
+  }
+
+  return { guideHtml: guideHtml, print: print, abrirJanela: abrirJanela }
 })()

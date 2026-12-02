@@ -253,7 +253,24 @@ const Db = (function () {
     const out = empty()
     migrateDoctors(out)
     migrateContractors(out)
+    separarIdsRepetidos(out)
     return out
+  }
+
+  // Antes da junção na nuvem (js/mesclar.js), duas pessoas salvando ao mesmo tempo podiam criar dois
+  // registros com o mesmo id (ex.: duas "guia 5"), e a impressão pegava sempre o primeiro.
+  // O repetido ganha um id novo para cada um poder ser aberto e impresso.
+  function separarIdsRepetidos(out) {
+    [['contractors', 'contractor'], ['doctors', 'doctor'], ['operators', 'operator'], ['patients', 'patient'], ['guides', 'guide'], ['lotes', 'lote']].forEach(function (p) {
+      const lista = out[p[0]] || []
+      const vistos = {}
+      let max = Math.max(out.seq[p[1]] || 0, ...lista.map(function (x) { return Number(x.id) || 0 }))
+      lista.forEach(function (x) {
+        if (vistos[x.id]) { max += 1; x.id = max }
+        vistos[x.id] = true
+      })
+      out.seq[p[1]] = max
+    })
   }
 
   let state = fresh()
@@ -333,6 +350,8 @@ const Db = (function () {
     storageOk: function () { return storageOk },
     save: save,
     nextId: nextId,
+    // Código único de cada registro novo: separa registros que ganharam o mesmo id em computadores diferentes.
+    uid: function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10) },
     byId: byId,
     clone: clone,
     exportJson: function () {
@@ -418,7 +437,7 @@ const Repo = {
       saved = Object.assign(Repo.contractor(id), data)
     } else {
       if (window.Assinatura && window.Assinatura.checarNovoPrestador) window.Assinatura.checarNovoPrestador(Db.state.contractors.length)
-      saved = Object.assign({ id: Db.nextId('contractor'), doctorIds: [], byOperator: {} }, data)
+      saved = Object.assign({ id: Db.nextId('contractor'), uid: Db.uid(), doctorIds: [], byOperator: {} }, data)
       Db.state.contractors.push(saved)
     }
     Repo.syncSettings()
@@ -478,7 +497,7 @@ const Repo = {
         const mesmoCnpj = !!(destino && destino.type === 'cnpj' && Db.state.doctors.every(function (d) { return destino.doctorIds.indexOf(d.id) >= 0 }))
         window.Assinatura.checarNovoMedico(Db.state.doctors.length, mesmoCnpj)
       }
-      saved = Object.assign({ id: Db.nextId('doctor') }, input)
+      saved = Object.assign({ id: Db.nextId('doctor'), uid: Db.uid() }, input)
       Db.state.doctors.push(saved)
       if (contractorId) Repo.addDoctorTo(contractorId, saved.id, true)
     }
@@ -588,7 +607,7 @@ const Repo = {
     } else {
       // Limite de convênios do plano (só quando o login está ligado; ver js/acesso.js)
       if (window.Assinatura) window.Assinatura.checarNovoConvenio(Db.state.operators.length)
-      saved = Object.assign({ id: Db.nextId('operator'), createdAt: Fmt.nowUtc(), providerCode: '', contractorIdType: 'codigo', prices: [] }, data)
+      saved = Object.assign({ id: Db.nextId('operator'), uid: Db.uid(), createdAt: Fmt.nowUtc(), providerCode: '', contractorIdType: 'codigo', prices: [] }, data)
       Db.state.operators.push(saved)
     }
     Db.save()
@@ -641,7 +660,7 @@ const Repo = {
       saved = Object.assign(Repo.patient(id), data)
       updatedGuides = Repo.syncPendingGuides(saved)
     } else {
-      saved = Object.assign({ id: Db.nextId('patient'), createdAt: Fmt.nowUtc() }, data)
+      saved = Object.assign({ id: Db.nextId('patient'), uid: Db.uid(), createdAt: Fmt.nowUtc() }, data)
       Db.state.patients.push(saved)
     }
     Db.save()
@@ -866,7 +885,7 @@ const Repo = {
     if (id) {
       saved = Object.assign(Repo.guide(id), data)
     } else {
-      saved = Object.assign({ id: Db.nextId('guide'), loteId: null, createdAt: Fmt.nowUtc() }, data)
+      saved = Object.assign({ id: Db.nextId('guide'), uid: Db.uid(), loteId: null, createdAt: Fmt.nowUtc() }, data)
       Db.state.guides.push(saved)
     }
     Db.save()
@@ -1020,7 +1039,7 @@ const Repo = {
     const operator = Repo.operator(operatorId)
     operator.lastLoteNumber = (operator.lastLoteNumber || 0) + 1
     const lote = {
-      id: Db.nextId('lote'),
+      id: Db.nextId('lote'), uid: Db.uid(),
       operatorId: operatorId,
       contractorId: guides[0].contractorId,
       number: String(operator.lastLoteNumber),

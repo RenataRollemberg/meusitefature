@@ -149,6 +149,26 @@
     }
   }
 
+  // Imprime depois de a guia estar gravada na nuvem: se outra pessoa salvou ao mesmo tempo, a guia
+  // pode ganhar outro id ou número na junção (js/mesclar.js); acha de novo pelo código único (uid).
+  function imprimirDepoisDeSalvar(saved, janela) {
+    if (!window.Nuvem) {
+      try { Impressao.print(saved) } catch (err) { toast(err.message, true) }
+      return
+    }
+    const uid = saved.uid
+    window.Nuvem.enviarAgora().then(function () {
+      const g = (uid && Db.state.guides.find(function (x) { return x.uid === uid })) || Repo.guide(saved.id) || saved
+      try { Impressao.print(g, janela) } catch (err) { toast(err.message, true) }
+    })
+  }
+
+  function imprimirGuia(g) {
+    if (!g) return toast('Guia não encontrada. Atualize a página.', true)
+    if (window.Nuvem && window.Nuvem.pendente()) return imprimirDepoisDeSalvar(g, Impressao.abrirJanela())
+    try { Impressao.print(g) } catch (err) { toast(err.message, true) }
+  }
+
   const TEXTO_NUVEM = {
     carregando: 'Carregando seus dados…',
     salvo: 'Dados salvos na nuvem ✓',
@@ -373,7 +393,7 @@
 
     $$('[data-print]').forEach(function (b) {
       b.addEventListener('click', function () {
-        try { Impressao.print(Repo.guide(Number(b.dataset.print))) } catch (err) { toast(err.message, true) }
+        imprimirGuia(Repo.guide(Number(b.dataset.print)))
       })
     })
     $$('[data-delete]').forEach(function (b) {
@@ -1258,6 +1278,9 @@
     $('#guide-form').addEventListener('submit', function (e) {
       e.preventDefault()
       const andPrint = !!(e.submitter && e.submitter.dataset.printAfter)
+      // Com a nuvem, a guia é gravada lá antes de imprimir (para sair com o número final);
+      // a janela abre já no clique, senão o navegador bloqueia.
+      const janelaImpressao = andPrint && window.Nuvem ? Impressao.abrirJanela() : null
       const msg = $('#form-msg')
       try {
         if ($('#qp-save') && !(Number($('#g-patient').value) || null)) {
@@ -1384,11 +1407,10 @@
         lastDoctorId = saved.doctorId
         toast('Guia ' + saved.providerGuideNumber + ' salva.' +
           (linkedSaved ? ' Despesas na SP/SADT nº ' + linkedSaved.providerGuideNumber + '.' : ''))
-        if (andPrint) {
-          try { Impressao.print(saved) } catch (err) { toast(err.message, true) }
-        }
+        if (andPrint) imprimirDepoisDeSalvar(saved, janelaImpressao)
         go('#guias')
       } catch (err) {
+        if (janelaImpressao) janelaImpressao.close()
         showError(msg, err)
       }
     })
@@ -1476,7 +1498,7 @@
     })
     $$('[data-print]').forEach(function (b) {
       b.addEventListener('click', function () {
-        try { Impressao.print(Repo.guide(Number(b.dataset.print))) } catch (err) { toast(err.message, true) }
+        imprimirGuia(Repo.guide(Number(b.dataset.print)))
       })
     })
   }
