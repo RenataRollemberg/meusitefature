@@ -70,6 +70,49 @@
     return { medicos: medicos, convenios: convenios, todosNoMesmoCnpj: todosNoMesmoCnpj }
   }
 
+  // ----- Acessos: cada navegador que entra no login fica registrado (só para a Remasol acompanhar quem
+  // divide o login). Grava um código do aparelho, o tipo de navegador e o último acesso.
+  function aparelhoId() {
+    try {
+      let id = localStorage.getItem('guias-tiss:aparelho')
+      if (!id) { id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); localStorage.setItem('guias-tiss:aparelho', id) }
+      return id
+    } catch (e) { return '' }
+  }
+  function descricaoAparelho() {
+    const ua = navigator.userAgent || ''
+    const navegador = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Outro'
+    const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Outro'
+    return { navegador: navegador, sistema: sistema }
+  }
+  let timerAcesso = null
+  function registrarAcesso() {
+    const id = aparelhoId()
+    if (!id || !dbCliente || !cliente || cliente.admin) return
+    const ref = docCliente(dbCliente, emailUsuario).collection('acessos').doc(id)
+    const agora = firebase.firestore.FieldValue.serverTimestamp()
+    const d = descricaoAparelho()
+    const marca = 'guias-tiss:acesso-registrado:' + emailUsuario
+    let registrado = false
+    try { registrado = localStorage.getItem(marca) === id } catch (e) { /* ok */ }
+    const gravar = registrado
+      ? ref.update({ ultimoEm: agora, navegador: d.navegador, sistema: d.sistema })
+      : ref.set({ navegador: d.navegador, sistema: d.sistema, primeiroEm: agora, ultimoEm: agora })
+    gravar.then(function () {
+      try { localStorage.setItem(marca, id) } catch (e) { /* ok */ }
+    }).catch(function (err) {
+      // Registro apagado no painel (ou marca antiga): cria de novo na próxima vez.
+      if (registrado && err && err.code === 'not-found') { try { localStorage.removeItem(marca) } catch (e) { /* ok */ } }
+    })
+  }
+  function acompanharAcesso() {
+    registrarAcesso()
+    clearInterval(timerAcesso)
+    // A cada 5 minutos com a página aberta e visível: assim o painel sabe quem está usando agora.
+    timerAcesso = setInterval(function () { if (document.visibilityState === 'visible') registrarAcesso() }, 5 * 60 * 1000)
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') registrarAcesso() })
+  }
+
   // Só as contagens (sem nomes nem dados de pacientes) vão para o cadastro do cliente,
   // para a administradora ver no painel se a conta está dentro do plano.
   let dbCliente = null
@@ -707,6 +750,7 @@
         return window.Nuvem ? window.Nuvem.iniciar(user) : null
       }).then(function () {
         agendarUso()
+        acompanharAcesso()
         if (window.Exclusivos) window.Exclusivos.iniciar(user)
         if (window.Nuvem) window.Nuvem.aoMudar(function (sit) {
           if (sit !== 'salvo') return

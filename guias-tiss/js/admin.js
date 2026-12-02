@@ -11,6 +11,7 @@
   let auth = null
   let db = null
   let clientes = []
+  let acessos = {} // e-mail → lista de aparelhos ({ navegador, sistema, primeiroEm, ultimoEm })
   let filtro = ''
 
   const $ = function (s, r) { return (r || document).querySelector(s) }
@@ -74,6 +75,24 @@
       esc(u.prestadores + (u.prestadores === 1 ? ' prestador' : ' prestadores')) + ' · ' +
       esc(u.guias + (u.guias === 1 ? ' guia' : ' guias')) +
       (u.atualizadoEm ? ' <span title="Atualizado em ' + esc(dataHoraTexto(u.atualizadoEm)) + '">(' + esc(dataTexto(u.atualizadoEm)) + ')</span>' : '') +
+      '</span>'
+  }
+
+  // Aparelhos (navegadores) que entraram no login: nos últimos 7 dias e usando agora (últimos 10 min).
+  function acessosTexto(c) {
+    const lista = acessos[c.id] || []
+    if (!lista.length) return '<span class="muted">—</span>'
+    const agora = Date.now()
+    const ms = function (v) { const d = paraData(v); return d ? d.getTime() : 0 }
+    const semana = lista.filter(function (a) { return agora - ms(a.ultimoEm) < 7 * 86400000 })
+    const ativos = lista.filter(function (a) { return agora - ms(a.ultimoEm) < 10 * 60000 })
+    const detalhe = lista.slice().sort(function (a, b) { return ms(b.ultimoEm) - ms(a.ultimoEm) }).map(function (a) {
+      return a.navegador + ' · ' + a.sistema + ' — último acesso ' + dataHoraTexto(a.ultimoEm)
+    }).join('\n')
+    return '<span title="' + esc(detalhe) + '">' +
+      '<strong>' + semana.length + (semana.length === 1 ? ' aparelho' : ' aparelhos') + '</strong> <span class="muted">(7 dias)</span>' +
+      (ativos.length ? '<br><span class="tag teal">' + ativos.length + ' usando agora</span>' : '') +
+      (lista.length > semana.length ? '<br><span class="muted">' + lista.length + ' no total</span>' : '') +
       '</span>'
   }
 
@@ -150,7 +169,17 @@
     return comTempo(db.collection('clientes').get()).then(function (snap) {
       clientes = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()) })
       clientes.sort(function (a, b) { return (a.nome || a.id).localeCompare(b.nome || b.id, 'pt-BR') })
-      telaLista()
+      // Aparelhos que entraram em cada login (subcoleção clientes/{email}/acessos). Se falhar, segue sem.
+      return comTempo(db.collectionGroup('acessos').get()).then(function (s) {
+        acessos = {}
+        s.docs.forEach(function (d) {
+          const email = d.ref.parent.parent && d.ref.parent.parent.id
+          if (!email) return
+          ;(acessos[email] = acessos[email] || []).push(Object.assign({ id: d.id }, d.data()))
+        })
+      }).catch(function (err) { console.warn('Painel: acessos indisponíveis —', err && err.message); acessos = {} })
+    }).then(function () {
+      if (clientes.length || painel.innerHTML.indexOf('Carregando') >= 0) telaLista()
     }).catch(function (err) {
       painel.innerHTML = erroHtml(err) + '<button class="btn" id="tentar">Tentar de novo</button>'
       $('#tentar').addEventListener('click', carregar)
@@ -200,7 +229,7 @@
         : '') +
       '<div class="filters"><label class="field">Buscar<input id="busca" placeholder="Nome ou e-mail" value="' + esc(filtro) + '"></label></div>' +
       '<div class="table-wrap">' + (lista.length
-        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th>Termos</th><th></th></tr></thead><tbody>' +
+        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Faturista</th><th class="num">Total/mês</th><th>Situação</th><th>Criada em</th><th>Confirmou</th><th>Termos</th><th>Acessos</th><th></th></tr></thead><tbody>' +
           lista.map(function (c) {
             const plano = Planos.doCliente(c)
             const fat = Planos.faturistaAtivo(c)
@@ -214,6 +243,7 @@
               '<td class="nowrap">' + (c.criadoEm ? esc(dataTexto(c.criadoEm)) : '<span class="muted">—</span>') + '</td>' +
               '<td>' + (c.aceitoEm ? esc(dataTexto(c.aceitoEm)) : c.origem === 'site' ? '<span class="muted">criou sozinho</span>' : '<span class="muted">ainda não entrou</span>') + '</td>' +
               '<td>' + termosTexto(c) + '</td>' +
+              '<td>' + acessosTexto(c) + '</td>' +
               '<td><button class="btn small" data-editar="' + esc(c.id) + '">Editar</button></td></tr>'
           }).join('') + '</tbody></table>'
         : '<p class="empty">' + (clientes.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Clique em "Cadastrar cliente".') + '</p>') +
