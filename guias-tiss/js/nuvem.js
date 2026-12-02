@@ -19,8 +19,8 @@
 'use strict'
 
 window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
-  const LISTAS = ['contractors', 'doctors', 'operators', 'patients', 'guides', 'lotes']
-  const TIPO = { contractors: 'contractor', doctors: 'doctor', operators: 'operator', patients: 'patient', guides: 'guide', lotes: 'lote' }
+  const LISTAS = ['contractors', 'doctors', 'operators', 'patients', 'guides', 'lotes', 'modelos']
+  const TIPO = { contractors: 'contractor', doctors: 'doctor', operators: 'operator', patients: 'patient', guides: 'guide', lotes: 'lote', modelos: 'modelo' }
   const POR_ENVIO = 150 // registros por transação
   const dispositivo = Math.random().toString(36).slice(2) + Date.now().toString(36)
 

@@ -164,6 +164,8 @@ const Db = (function () {
       patients: [],
       guides: [],
       lotes: [],
+      // Modelos de guia: guias prontas (sem número, data e senha) para não digitar tudo do zero.
+      modelos: [],
       seq: { operator: 0, patient: 0, guide: 0, lote: 0, doctor: 0, contractor: 0 }
     }
   }
@@ -264,7 +266,7 @@ const Db = (function () {
   // O repetido ganha um id novo para cada um poder ser aberto e impresso.
   function separarIdsRepetidos(out) {
     const repetidos = {} // tipo → { id antigo: [registros que tinham esse id] }
-    ;[['contractors', 'contractor'], ['doctors', 'doctor'], ['operators', 'operator'], ['patients', 'patient'], ['guides', 'guide'], ['lotes', 'lote']].forEach(function (p) {
+    ;[['contractors', 'contractor'], ['doctors', 'doctor'], ['operators', 'operator'], ['patients', 'patient'], ['guides', 'guide'], ['lotes', 'lote'], ['modelos', 'modelo']].forEach(function (p) {
       const lista = out[p[0]] || []
       const vistos = {}
       const grupos = {}
@@ -1115,6 +1117,58 @@ const Repo = {
   },
   setLoteStatus: function (id, status) {
     Repo.lote(id).status = status
+    Db.save()
+  },
+  // ----- Modelos de guia
+  modelos: function () {
+    const c = Repo.current()
+    return (Db.state.modelos || []).filter(function (m) { return !c || m.contractorId === c.id })
+      .sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR') })
+  },
+  modelo: function (id) { return Db.byId(Db.state.modelos || [], id) },
+  // Guarda a guia como modelo, sem o que muda a cada guia (números, datas, senha).
+  saveModelo: function (nome, input) {
+    nome = String(nome || '').trim()
+    if (!nome) throw new Error('Dê um nome ao modelo.')
+    const d = Db.clone(input)
+    d.providerGuideNumber = ''
+    d.operatorGuideNumber = ''
+    d.serviceDate = ''
+    d.linkedHonorId = null
+    delete d.loteId
+    const limparItens = function (lista) { (lista || []).forEach(function (p) { p.date = '' }) }
+    if (d.sadt) {
+      d.sadt.mainGuideNumber = ''
+      d.sadt.authorizationDate = ''
+      d.sadt.password = ''
+      d.sadt.passwordValidity = ''
+      d.sadt.requestDate = ''
+      limparItens(d.sadt.procedures)
+    }
+    if (d.hon) {
+      d.hon.requestGuideNumber = ''
+      d.hon.password = ''
+      d.hon.startDate = ''
+      d.hon.endDate = ''
+      d.hon.issueDate = ''
+      d.hon.linkedSadtId = null
+      limparItens(d.hon.procedures)
+    }
+    if (!Db.state.modelos) Db.state.modelos = []
+    const repetido = Db.state.modelos.find(function (m) { return m.contractorId === d.contractorId && m.nome.toLowerCase() === nome.toLowerCase() })
+    if (repetido) {
+      repetido.dados = d
+      repetido.guideType = d.guideType
+      Db.save()
+      return repetido
+    }
+    const m = { id: Db.nextId('modelo'), uid: Db.uid(), nome: nome, guideType: d.guideType, contractorId: d.contractorId, dados: d, createdAt: Fmt.nowUtc() }
+    Db.state.modelos.push(m)
+    Db.save()
+    return m
+  },
+  deleteModelo: function (id) {
+    Db.state.modelos = (Db.state.modelos || []).filter(function (m) { return m.id !== id })
     Db.save()
   },
   deleteLote: function (id) {
