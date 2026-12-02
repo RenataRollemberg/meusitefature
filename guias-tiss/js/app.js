@@ -310,7 +310,32 @@
   // Guias
   // ---------------------------------------------------------------------------
 
-  const guideFilter = { operatorId: '', doctorId: '', status: 'pending', guideType: '', query: '' }
+  const guideFilter = { operatorId: '', doctorId: '', status: 'pending', guideType: '', query: '', ordem: lerOrdemGuias() }
+
+  // Ordem da lista de guias (fica lembrada neste navegador).
+  function lerOrdemGuias() {
+    try { return localStorage.getItem('guias-tiss:ordem-guias') || 'data' } catch (e) { return 'data' }
+  }
+  function ordenarGuias(lista, ordem) {
+    const nome = function (g) { const p = Repo.patient(g.patientId); return p ? p.name : '' }
+    const num = function (g) { return String(g.providerGuideNumber || '') }
+    const porData = function (a, b) { return (b.serviceDate || '').localeCompare(a.serviceDate || '') || b.id - a.id }
+    if (ordem === 'nome') {
+      return lista.slice().sort(function (a, b) {
+        return nome(a).localeCompare(nome(b), 'pt-BR', { sensitivity: 'base' }) || porData(a, b)
+      })
+    }
+    if (ordem === 'nome-desc') {
+      return lista.slice().sort(function (a, b) {
+        return nome(b).localeCompare(nome(a), 'pt-BR', { sensitivity: 'base' }) || porData(a, b)
+      })
+    }
+    if (ordem === 'numero') {
+      return lista.slice().sort(function (a, b) { return num(a).localeCompare(num(b), 'pt-BR', { numeric: true }) })
+    }
+    if (ordem === 'data-asc') return lista.slice().sort(function (a, b) { return -porData(a, b) })
+    return lista // padrão: data mais recente primeiro (como já vem)
+  }
 
   // Com um médico só, a tela de guias fica como sempre foi.
   function manyDoctors() {
@@ -345,7 +370,7 @@
     const operatorId = guideFilter.operatorId ? Number(guideFilter.operatorId) : null
     const showDoctor = manyDoctors()
     const doctorId = showDoctor && guideFilter.doctorId ? Number(guideFilter.doctorId) : null
-    const guides = Repo.guides({ contractorId: Repo.current().id, operatorId: operatorId, doctorId: doctorId, status: guideFilter.status, guideType: guideFilter.guideType, query: guideFilter.query })
+    const guides = ordenarGuias(Repo.guides({ contractorId: Repo.current().id, operatorId: operatorId, doctorId: doctorId, status: guideFilter.status, guideType: guideFilter.guideType, query: guideFilter.query }), guideFilter.ordem)
     const rows = guides.map(function (g) {
       const patient = Repo.patient(g.patientId)
       const operator = Repo.operator(g.operatorId)
@@ -383,6 +408,9 @@
       '</select></label>' +
       '<label class="field">Tipo<select id="f-type">' +
       options([{ value: '', label: 'Todos' }, { value: 'consulta', label: 'Consulta' }, { value: 'sadt', label: 'SP/SADT' }, { value: 'honorarios', label: 'Honorários' }], guideFilter.guideType) +
+      '</select></label>' +
+      '<label class="field">Ordenar por<select id="f-ordem">' +
+      options([{ value: 'data', label: 'Data (mais recente)' }, { value: 'data-asc', label: 'Data (mais antiga)' }, { value: 'nome', label: 'Beneficiário (A–Z)' }, { value: 'nome-desc', label: 'Beneficiário (Z–A)' }, { value: 'numero', label: 'Nº da guia' }], guideFilter.ordem) +
       '</select></label></div>' +
       '<div id="selection"></div><div id="msg"></div>' +
       '<div class="table-wrap">' +
@@ -414,6 +442,11 @@
     $('#f-operator').addEventListener('change', function (e) { guideFilter.operatorId = e.target.value; viewGuides() })
     $('#f-status').addEventListener('change', function (e) { guideFilter.status = e.target.value; viewGuides() })
     $('#f-type').addEventListener('change', function (e) { guideFilter.guideType = e.target.value; viewGuides() })
+    $('#f-ordem').addEventListener('change', function (e) {
+      guideFilter.ordem = e.target.value
+      try { localStorage.setItem('guias-tiss:ordem-guias', e.target.value) } catch (err) { /* ok */ }
+      viewGuides()
+    })
 
     function selectedIds() {
       return $$('[data-select]').filter(function (c) { return c.checked }).map(function (c) { return Number(c.dataset.select) })
