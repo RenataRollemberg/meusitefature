@@ -253,7 +253,6 @@ const Db = (function () {
     const out = empty()
     migrateDoctors(out)
     migrateContractors(out)
-    separarIdsRepetidos(out)
     return out
   }
 
@@ -261,15 +260,28 @@ const Db = (function () {
   // registros com o mesmo id (ex.: duas "guia 5"), e a impressão pegava sempre o primeiro.
   // O repetido ganha um id novo para cada um poder ser aberto e impresso.
   function separarIdsRepetidos(out) {
-    [['contractors', 'contractor'], ['doctors', 'doctor'], ['operators', 'operator'], ['patients', 'patient'], ['guides', 'guide'], ['lotes', 'lote']].forEach(function (p) {
+    const repetidos = {} // tipo → { id antigo: [registros que tinham esse id] }
+    ;[['contractors', 'contractor'], ['doctors', 'doctor'], ['operators', 'operator'], ['patients', 'patient'], ['guides', 'guide'], ['lotes', 'lote']].forEach(function (p) {
       const lista = out[p[0]] || []
       const vistos = {}
+      const grupos = {}
       let max = Math.max(out.seq[p[1]] || 0, ...lista.map(function (x) { return Number(x.id) || 0 }))
+      lista.forEach(function (x) { (grupos[x.id] = grupos[x.id] || []).push(x) })
       lista.forEach(function (x) {
         if (vistos[x.id]) { max += 1; x.id = max }
         vistos[x.id] = true
       })
       out.seq[p[1]] = max
+      repetidos[p[1]] = {}
+      Object.keys(grupos).forEach(function (id) { if (grupos[id].length > 1) repetidos[p[1]][id] = grupos[id] })
+    })
+    // Guia que apontava para um beneficiário com id repetido: fica com o beneficiário da mesma carteirinha.
+    const so = function (v) { return String(v || '').replace(/\D/g, '') }
+    ;(out.guides || []).forEach(function (g) {
+      const candidatos = repetidos.patient[g.patientId]
+      if (!candidatos) return
+      const certo = candidatos.find(function (pa) { return so(pa.insuranceCardNumber) && so(pa.insuranceCardNumber) === so(g.cardNumber) })
+      if (certo) g.patientId = certo.id
     })
   }
 
@@ -299,6 +311,7 @@ const Db = (function () {
     if (out.seq) delete out.seq.procedure
     migrateDoctors(out)
     migrateContractors(out)
+    separarIdsRepetidos(out)
     return out
   }
 
