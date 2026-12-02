@@ -371,7 +371,9 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
   // ---------------------------------------------------------------------------
 
   // Dados guardados pelo formato anterior (localStorage desta conta, ou os antigos sem conta).
+  let antigosCache = null
   function dadosAntigosLocais() {
+    if (antigosCache) return antigosCache
     const chave = Db.chavePadrao + ':' + email
     let texto = Db.lerLocal(chave)
     if (!texto) {
@@ -383,7 +385,8 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
     }
     let meta = {}
     try { meta = JSON.parse(localStorage.getItem('guias-tiss:nuvem:' + email) || '{}') } catch (e) { /* ok */ }
-    return { texto: texto, pendente: !!meta.pendente, base: Db.lerLocal('guias-tiss:base:' + email) }
+    antigosCache = { texto: texto, pendente: !!meta.pendente, base: Db.lerLocal('guias-tiss:base:' + email) }
+    return antigosCache
   }
 
   function temConteudo(texto) {
@@ -477,6 +480,33 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
     })
   }
 
+  // No formato anterior, quando duas pessoas salvavam ao mesmo tempo, um beneficiário recém-cadastrado
+  // podia se perder (a guia ficava sem nome). Se a cópia antiga deste computador ainda tiver o beneficiário
+  // de uma guia que está sem beneficiário, ele volta.
+  function recuperarBeneficiarios() {
+    try {
+      const semNome = Db.state.guides.filter(function (g) { return g.patientId != null && !Db.byId(Db.state.patients, g.patientId) })
+      if (!semNome.length) return
+      const textos = [Db.lerLocal(Db.chavePadrao + ':' + email), Db.lerLocal(Db.chavePadrao)]
+      const achados = {}
+      textos.forEach(function (t) {
+        if (!t) return
+        let d = null
+        try { d = JSON.parse(t) } catch (e) { return }
+        ;(d.patients || []).forEach(function (p) { if (!achados[p.id]) achados[p.id] = p })
+      })
+      let voltaram = 0
+      semNome.forEach(function (g) {
+        const p = achados[g.patientId]
+        if (p && !Db.byId(Db.state.patients, p.id)) { Db.state.patients.push(p); voltaram++ }
+      })
+      if (voltaram) {
+        Db.save()
+        aviso(voltaram === 1 ? '1 beneficiário que tinha se perdido foi recuperado.' : voltaram + ' beneficiários que tinham se perdido foram recuperados.')
+      }
+    } catch (e) { /* segue */ }
+  }
+
   // Computador sem cópia (ou cópia de outro formato): baixa todos os registros.
   function cargaCompleta() {
     return comTempo(registros().get(), 60000).then(function (snap) {
@@ -520,6 +550,7 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
         if (!Object.keys(espelho).length) return cargaCompleta()
       }).then(function () {
         pronto = true
+        recuperarBeneficiarios()
         guardar()
         return comTempo(ouvir(), 15000).catch(function () { /* segue */ })
       }).then(function () {
