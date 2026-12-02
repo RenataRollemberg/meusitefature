@@ -251,6 +251,8 @@
   const routes = [
     [/^guias$/, 'guias', viewGuides],
     [/^guia\/nova\/(consulta|sadt|honorarios)$/, 'guias', function (m) { viewGuideForm(null, m[1]) }],
+    [/^guia\/nova\/modelo\/(\d+)$/, 'guias', function (m) { viewGuideForm(null, null, Number(m[1])) }],
+    [/^modelos$/, 'guias', viewModelos],
     [/^guia\/(\d+)$/, 'guias', function (m) { viewGuideForm(Number(m[1])) }],
     [/^lotes$/, 'lotes', viewLotes],
     [/^lote\/(\d+)$/, 'lotes', function (m) { viewLote(Number(m[1])) }],
@@ -369,7 +371,8 @@
       '<div class="page-head"><div><h1>Guias</h1><p class="sub">Emita as guias e junte as pendentes em um lote XML.</p></div>' +
       '<div class="actions"><a class="btn solid" href="#guia/nova/consulta">Nova guia de consulta</a>' +
       '<a class="btn" href="#guia/nova/sadt">Nova guia SP/SADT</a>' +
-      '<a class="btn" href="#guia/nova/honorarios">Nova guia de honorários</a></div></div>' +
+      '<a class="btn" href="#guia/nova/honorarios">Nova guia de honorários</a>' +
+      '<a class="btn" href="#modelos">Modelos' + (Repo.modelos().length ? ' (' + Repo.modelos().length + ')' : '') + '</a></div></div>' +
       firstSteps() +
       '<div class="filters">' +
       '<label class="field" style="flex:2 1 280px">Buscar<input id="f-query" type="search" placeholder="Nº da guia, beneficiário, CPF, carteirinha ou código…" value="' + esc(guideFilter.query) + '"></label>' +
@@ -726,8 +729,59 @@
     })
   }
 
-  function viewGuideForm(id, type) {
+  // Guia nova a partir de um modelo: tudo do modelo + número, data e contratado de agora.
+  function guiaDoModelo(modelo, type) {
+    if (!modelo) return newGuide(type)
+    const base = newGuide(modelo.guideType)
+    const g = Object.assign(base, Db.clone(modelo.dados))
+    g.contractorId = Repo.current().id
+    if (Repo.current().doctorIds.indexOf(g.doctorId) < 0) g.doctorId = base.doctorId
+    if (g.operatorId && !Repo.operator(g.operatorId)) g.operatorId = base.operatorId
+    if (g.patientId && !Repo.patient(g.patientId)) g.patientId = null
+    g.providerGuideNumber = Repo.nextProviderGuideNumber(g.operatorId)
+    g.serviceDate = Fmt.today()
+    if (g.hon) g.hon.issueDate = Fmt.today()
+    return g
+  }
+
+  function viewModelos() {
+    const lista = Repo.modelos()
+    const tipo = { consulta: 'Consulta', sadt: 'SP/SADT', honorarios: 'Honorários' }
+    app.innerHTML =
+      '<div class="page-head"><div><h1>Modelos de guia</h1><p class="sub">Guias prontas para não digitar tudo do zero. ' +
+      'Para criar um modelo, preencha uma guia e clique em <strong>Salvar como modelo</strong>. Número, datas e senha não são guardados.</p></div>' +
+      '<div class="actions"><a class="btn" href="#guias">Voltar para as guias</a></div></div>' +
+      (lista.length
+        ? '<div class="table-wrap"><table class="list"><thead><tr><th>Modelo</th><th>Tipo</th><th>Convênio</th><th>Beneficiário</th><th></th></tr></thead><tbody>' +
+          lista.map(function (m) {
+            const op = Repo.operator(m.dados.operatorId)
+            const pa = Repo.patient(m.dados.patientId)
+            return '<tr><td><strong>' + esc(m.nome) + '</strong></td><td>' + esc(tipo[m.guideType] || m.guideType) + '</td>' +
+              '<td>' + esc(op ? op.name : '—') + '</td><td>' + esc(pa ? pa.name : '—') + '</td>' +
+              '<td class="row-actions"><a class="btn small solid" href="#guia/nova/modelo/' + m.id + '">Usar</a>' +
+              '<button class="link-btn danger" data-del-modelo="' + m.id + '">Excluir</button></td></tr>'
+          }).join('') + '</tbody></table></div>'
+        : '<div class="card"><p class="empty">Nenhum modelo ainda. Abra uma guia (nova ou existente), preencha e clique em <strong>Salvar como modelo</strong>.</p></div>')
+    $$('[data-del-modelo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const m = Repo.modelo(Number(b.dataset.delModelo))
+        if (!m || !confirm('Excluir o modelo "' + m.nome + '"?')) return
+        Repo.deleteModelo(m.id)
+        toast('Modelo excluído.')
+        viewModelos()
+      })
+    })
+  }
+
+  function viewGuideForm(id, type, modeloId) {
     const editing = !!id
+    const modelo = !editing && modeloId ? Repo.modelo(modeloId) : null
+    if (modeloId && !modelo) { toast('Modelo não encontrado.', true); return go('#modelos') }
+    if (modelo && modelo.contractorId !== Repo.current().id && Repo.contractor(modelo.contractorId)) {
+      Repo.setCurrent(modelo.contractorId)
+      updateContractorNote()
+    }
+    if (modelo) type = modelo.guideType
     const existing = editing ? Repo.guide(id) : null
     if (editing && !existing) return go('#guias')
     if (existing && existing.contractorId !== Repo.current().id) {
@@ -742,7 +796,7 @@
       toast('Esta guia já está em um lote. Exclua o lote para alterá-la.', true)
       return go('#lote/' + existing.loteId)
     }
-    const g = existing ? Db.clone(existing) : newGuide(type)
+    const g = existing ? Db.clone(existing) : guiaDoModelo(modelo, type)
     const isSadt = g.guideType === 'sadt'
     const isHon = g.guideType === 'honorarios'
     const hasItems = isSadt || isHon
@@ -754,7 +808,7 @@
     if (isHon && !hon.expenses) hon.expenses = []
     const linkedSadt = isHon && hon.linkedSadtId ? Repo.guide(hon.linkedSadtId) : null
     const patients = Repo.patients()
-    const typeTitle = isSadt ? 'SP/SADT' : isHon ? 'de honorários individuais' : 'de consulta'
+    const typeTitle = (isSadt ? 'SP/SADT' : isHon ? 'de honorários individuais' : 'de consulta') + (modelo ? ' — modelo "' + modelo.nome + '"' : '')
 
     const head =
       '<div class="page-head"><div><h1>' + (editing ? 'Editar guia ' : 'Nova guia ') + typeTitle + '</h1>' +
@@ -911,6 +965,7 @@
       '<div id="form-msg"></div>' +
       '<div class="form-actions"><button class="btn solid" type="submit" data-print-after="1">Salvar e imprimir</button>' +
       '<button class="btn" type="submit">Salvar</button>' +
+      '<button class="btn" type="submit" data-modelo="1" title="Guarda esta guia (sem número, datas e senha) para usar de novo">Salvar como modelo</button>' +
       '<a class="btn danger" href="#guias">Cancelar</a></div></form>'
 
     // --- beneficiário: busca, seleção e cadastro rápido
@@ -1468,6 +1523,16 @@
             description: $('#p-desc').value.trim(),
             value: value
           }
+        }
+        // "Salvar como modelo": guarda o que foi preenchido para as próximas guias (não salva a guia).
+        if (e.submitter && e.submitter.dataset.modelo) {
+          if (janelaImpressao) janelaImpressao.close()
+          const sugestao = (Repo.patient(input.patientId) ? Repo.patient(input.patientId).name + ' – ' : '') + ((Repo.operator(input.operatorId) || {}).name || '')
+          const nome = prompt('Nome do modelo (ex.: Psicoterapia – Leve Saúde):', modelo ? modelo.nome : sugestao)
+          if (nome === null) return
+          const m = Repo.saveModelo(nome, input)
+          toast('Modelo "' + m.nome + '" salvo. Use em Guias → Modelos.')
+          return
         }
         if (isHon) Repo.checkHonorExpenses(id)
         const saved = Repo.saveGuide(id, input)

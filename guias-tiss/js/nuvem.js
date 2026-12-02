@@ -19,6 +19,8 @@
 'use strict'
 
 window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
+  // Os modelos de guia (Db.state.modelos) vão junto do registro "_conta" (não são registros próprios):
+  // assim versões anteriores do app, que não conhecem modelos, mantêm os modelos em vez de apagá-los.
   const LISTAS = ['contractors', 'doctors', 'operators', 'patients', 'guides', 'lotes']
   const TIPO = { contractors: 'contractor', doctors: 'doctor', operators: 'operator', patients: 'patient', guides: 'guide', lotes: 'lote' }
   const POR_ENVIO = 150 // registros por transação
