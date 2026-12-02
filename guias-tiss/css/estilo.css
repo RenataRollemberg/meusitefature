@@ -310,3 +310,10 @@ pre.xml {
 .repetir .hint { flex-basis: 100%; }
 
 .solicitante-busca { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; }
+
+/* Aviso de atualização automática (js/atualizar.js) */
+.faixa-atualizacao {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9999;
+  background: var(--ink, #10243e); color: #fff; padding: 10px 16px; border-radius: 10px;
+  font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); max-width: min(92vw, 520px); text-align: center;
+}
