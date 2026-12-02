@@ -86,13 +86,19 @@
     const ms = function (v) { const d = paraData(v); return d ? d.getTime() : 0 }
     const semana = lista.filter(function (a) { return agora - ms(a.ultimoEm) < 7 * 86400000 })
     const ativos = lista.filter(function (a) { return agora - ms(a.ultimoEm) < 10 * 60000 })
-    const detalhe = lista.slice().sort(function (a, b) { return ms(b.ultimoEm) - ms(a.ultimoEm) }).map(function (a) {
-      return a.navegador + ' · ' + a.sistema + ' — último acesso ' + dataHoraTexto(a.ultimoEm)
+    const atual = typeof VERSAO_APP !== 'undefined' ? VERSAO_APP : ''
+    const ordenada = lista.slice().sort(function (a, b) { return ms(b.ultimoEm) - ms(a.ultimoEm) })
+    const desatualizados = semana.filter(function (a) { return atual && a.versao !== atual })
+    const detalhe = ordenada.map(function (a) {
+      return a.navegador + ' · ' + a.sistema + ' — último acesso ' + dataHoraTexto(a.ultimoEm) +
+        (atual ? (a.versao === atual ? ' — versão atual' : ' — VERSÃO ANTIGA (precisa Ctrl+F5)') : '')
     }).join('\n')
     return '<span title="' + esc(detalhe) + '">' +
       '<strong>' + semana.length + (semana.length === 1 ? ' aparelho' : ' aparelhos') + '</strong> <span class="muted">(7 dias)</span>' +
       (ativos.length ? '<br><span class="tag teal">' + ativos.length + ' usando agora</span>' : '') +
       (lista.length > semana.length ? '<br><span class="muted">' + lista.length + ' no total</span>' : '') +
+      (desatualizados.length ? '<br><span class="tag amber">' + desatualizados.length + ' com versão antiga</span>' : (semana.length ? '<br><span class="muted">todos atualizados</span>' : '')) +
+      '<br><button type="button" class="link-btn" data-acessos="' + esc(c.id) + '">ver aparelhos</button>' +
       '</span>'
   }
 
@@ -250,6 +256,18 @@
       '</div>'
 
     $('#novo').addEventListener('click', function () { telaForm(null) })
+    $$('[data-acessos]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const td = b.closest('td')
+        let caixa = td.querySelector('.acessos-lista')
+        if (caixa) { caixa.remove(); return }
+        const el = td.querySelector('[title]')
+        caixa = document.createElement('div')
+        caixa.className = 'acessos-lista'
+        caixa.textContent = (el && el.title) || 'Sem registros.'
+        td.appendChild(caixa)
+      })
+    })
     if ($('#marcar-vistas')) {
       $('#marcar-vistas').addEventListener('click', function () {
         try { localStorage.setItem(CHAVE_VISTAS, String(Date.now())) } catch (e) { toast('Este navegador não guardou a marcação.', true) }

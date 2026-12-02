@@ -128,13 +128,13 @@ service cloud.firestore {
       allow read: if admin() || dono(clienteId);
       allow delete: if admin();
       allow create: if dono(clienteId)
-        && request.resource.data.keys().hasOnly(['navegador', 'sistema', 'primeiroEm', 'ultimoEm'])
+        && request.resource.data.keys().hasOnly(['navegador', 'sistema', 'versao', 'primeiroEm', 'ultimoEm'])
         && request.resource.data.navegador is string && request.resource.data.navegador.size() <= 20
         && request.resource.data.sistema is string && request.resource.data.sistema.size() <= 20
         && request.resource.data.primeiroEm == request.time
         && request.resource.data.ultimoEm == request.time;
       allow update: if dono(clienteId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['navegador', 'sistema', 'ultimoEm'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['navegador', 'sistema', 'versao', 'ultimoEm'])
         && request.resource.data.navegador is string && request.resource.data.navegador.size() <= 20
         && request.resource.data.sistema is string && request.resource.data.sistema.size() <= 20
         && request.resource.data.ultimoEm == request.time;

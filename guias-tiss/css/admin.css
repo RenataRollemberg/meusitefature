@@ -42,3 +42,4 @@ div.field label.check { font-weight: 400; min-height: 32px; }
 }
 .uso-passou { color: var(--red); }
 .pedido-monte { background: var(--amber-soft); color: var(--ink); padding: 8px 12px; border-radius: 8px; margin: 8px 0 12px; }
+.acessos-lista { white-space: pre-line; font-size: 0.78rem; margin-top: 6px; color: var(--ink); min-width: 260px; }

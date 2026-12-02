@@ -85,6 +85,7 @@
     const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Outro'
     return { navegador: navegador, sistema: sistema }
   }
+  function versaoApp() { return typeof VERSAO_APP !== 'undefined' ? VERSAO_APP : '' }
   let timerAcesso = null
   function registrarAcesso() {
     const id = aparelhoId()
@@ -96,8 +97,8 @@
     let registrado = false
     try { registrado = localStorage.getItem(marca) === id } catch (e) { /* ok */ }
     const gravar = registrado
-      ? ref.update({ ultimoEm: agora, navegador: d.navegador, sistema: d.sistema })
-      : ref.set({ navegador: d.navegador, sistema: d.sistema, primeiroEm: agora, ultimoEm: agora })
+      ? ref.update({ ultimoEm: agora, navegador: d.navegador, sistema: d.sistema, versao: versaoApp() })
+      : ref.set({ navegador: d.navegador, sistema: d.sistema, versao: versaoApp(), primeiroEm: agora, ultimoEm: agora })
     gravar.then(function () {
       try { localStorage.setItem(marca, id) } catch (e) { /* ok */ }
     }).catch(function (err) {
