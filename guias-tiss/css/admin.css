@@ -10,7 +10,7 @@
 .admin-topo .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-family: var(--font-display); font-stretch: 112%; font-weight: 800; font-size: 1.15rem; }
 .admin-topo__conta { font-size: 0.85rem; color: var(--muted); word-break: break-all; }
 
-.admin { max-width: 1180px; margin: 0 auto; padding: 28px clamp(16px, 3.5vw, 44px) 64px; }
+.admin { max-width: 1480px; margin: 0 auto; padding: 28px clamp(16px, 3.5vw, 44px) 64px; }
 .admin:focus { outline: none; }
 
 .admin-login { max-width: 420px; margin: 40px auto; }
@@ -43,3 +43,7 @@ div.field label.check { font-weight: 400; min-height: 32px; }
 .uso-passou { color: var(--red); }
 .pedido-monte { background: var(--amber-soft); color: var(--ink); padding: 8px 12px; border-radius: 8px; margin: 8px 0 12px; }
 .acessos-lista { white-space: pre-line; font-size: 0.78rem; margin-top: 6px; color: var(--ink); min-width: 260px; }
+/* Lista de clientes: muitas colunas — letra menor e colunas mais justas para caber na tela. */
+.admin table.list { font-size: 0.82rem; }
+.admin table.list th, .admin table.list td { padding-left: 8px; padding-right: 8px; }
+.admin table.list .tag { white-space: normal; }
