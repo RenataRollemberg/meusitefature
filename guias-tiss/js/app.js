@@ -149,6 +149,48 @@
     }
   }
 
+  // ----- Conflitos (js/nuvem.js): mesma guia, beneficiário etc. alterado em dois computadores
+  const filaConflitos = []
+  let conflitoNaTela = false
+  function descreverConflito(c) {
+    const x = JSON.parse(c.meu || c.outro || '{}')
+    if (c.lista === 'guides') {
+      const p = Repo.patient(x.patientId)
+      return 'a guia nº ' + (x.providerGuideNumber || '?') + (p ? ' (' + p.name + ')' : '')
+    }
+    if (c.lista === 'patients') return 'o beneficiário ' + (x.name || '')
+    if (c.lista === 'operators') return 'o convênio ' + (x.name || '')
+    if (c.lista === 'contractors') return 'o contratado ' + (x.name || x.cnpj || '')
+    if (c.lista === 'doctors') return 'o médico ' + (x.professionalName || '')
+    if (c.lista === 'lotes') return 'o lote ' + (x.number || '')
+    return 'as configurações da conta'
+  }
+  function mostrarConflito() {
+    if (conflitoNaTela || !filaConflitos.length) return
+    conflitoNaTela = true
+    const c = filaConflitos.shift()
+    const tela = document.createElement('div')
+    tela.className = 'acesso-bloqueio'
+    tela.setAttribute('role', 'dialog')
+    tela.setAttribute('aria-modal', 'true')
+    const desc = descreverConflito(c)
+    tela.innerHTML = '<div class="acesso-bloqueio__caixa"><h2>Alterado em outro computador</h2>' +
+      '<p>Outra pessoa mudou ' + esc(desc) + (c.outro === null ? ' (excluiu)' : '') + ' enquanto você também mexia' + (c.meu === null ? ' (você excluiu)' : '') + '.</p>' +
+      '<p>Qual versão deve ficar?</p>' +
+      '<div class="form-actions"><button class="btn solid" data-c="minha">Ficar com a minha</button>' +
+      '<button class="btn" data-c="outra">Ficar com a da outra pessoa</button></div></div>'
+    tela.addEventListener('click', function (ev) {
+      const b = ev.target.closest && ev.target.closest('[data-c]')
+      if (!b) return
+      window.Nuvem.resolverConflito(c, b.getAttribute('data-c'))
+      tela.remove()
+      conflitoNaTela = false
+      if (b.getAttribute('data-c') === 'outra') toast('Ficou a versão da outra pessoa.')
+      mostrarConflito()
+    })
+    document.body.appendChild(tela)
+  }
+
   // Imprime depois de a guia estar gravada na nuvem: se outra pessoa salvou ao mesmo tempo, a guia
   // pode ganhar outro id ou número na junção (js/mesclar.js); acha de novo pelo código único (uid).
   function imprimirDepoisDeSalvar(saved, janela) {
@@ -159,6 +201,14 @@
     const uid = saved.uid
     window.Nuvem.enviarAgora().then(function () {
       const g = (uid && Db.state.guides.find(function (x) { return x.uid === uid })) || Repo.guide(saved.id) || saved
+      // Sem internet, o número de guia automático ainda não foi confirmado na nuvem.
+      const semNuvem = window.Nuvem.situacao() === 'offline' || window.Nuvem.situacao() === 'erro'
+      const op = Repo.operator(g.operatorId)
+      if (semNuvem && op && op.sequentialGuideNumbers &&
+        !confirm('Sem conexão com a nuvem: o número desta guia (' + g.providerGuideNumber + ') ainda não foi confirmado e pode mudar se outra pessoa usar o mesmo número ao mesmo tempo. Imprimir mesmo assim?')) {
+        if (janela) janela.close()
+        return
+      }
       try { Impressao.print(g, janela) } catch (err) { toast(err.message, true) }
     })
   }
@@ -237,6 +287,8 @@
   }
 
   window.addEventListener('hashchange', render)
+  // Duas pessoas mudaram o mesmo registro ao mesmo tempo: pergunta qual versão fica.
+  window.addEventListener('guias-tiss:conflito', function (e) { (e.detail || []).forEach(function (c) { filaConflitos.push(c) }); mostrarConflito() })
   // Avisos de outros módulos (ex.: prestador que já está em outra conta).
   window.addEventListener('guias-tiss:aviso', function (e) { if (e.detail) toast(e.detail, true) })
   if (window.Nuvem) window.Nuvem.aoMudar(updateStorageNote)
@@ -374,14 +426,31 @@
       const total = ids.reduce(function (s, id) { return s + Calc.guideTotal(Repo.guide(id)) }, 0)
       bar.innerHTML = '<div class="selection-bar"><span><strong>' + ids.length + '</strong> guia(s) selecionada(s) · ' +
         Fmt.money(total) + '</span><button class="btn teal small" id="make-lote">Gerar lote XML</button></div>'
-      $('#make-lote').addEventListener('click', function () {
-        try {
-          const lote = Repo.createLote(selectedIds())
+      $('#make-lote').addEventListener('click', function (e) {
+        const ids = selectedIds()
+        if (!window.Nuvem) {
+          try {
+            const lote = Repo.createLote(ids)
+            toast('Lote ' + lote.number + ' gerado.')
+            go('#lote/' + lote.id)
+          } catch (err) { showError($('#msg'), err) }
+          return
+        }
+        // Com a nuvem: confere, reserva o número e as guias na nuvem (uma guia nunca entra em dois lotes) e gera.
+        let conferido
+        try { conferido = Repo.createLote(ids, { soConferir: true }) } catch (err) { return showError($('#msg'), err) }
+        const botao = e.target
+        botao.disabled = true
+        botao.textContent = 'Gerando…'
+        window.Nuvem.reservarLote(ids, conferido.operatorId).then(function (reserva) {
+          const lote = Repo.createLote(ids, { reserva: reserva })
           toast('Lote ' + lote.number + ' gerado.')
           go('#lote/' + lote.id)
-        } catch (err) {
+        }).catch(function (err) {
+          botao.disabled = false
+          botao.textContent = 'Gerar lote XML'
           showError($('#msg'), err)
-        }
+        })
       })
     }
 

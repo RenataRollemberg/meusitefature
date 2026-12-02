@@ -132,6 +132,9 @@ const Db = (function () {
   let KEY = KEY_PADRAO
   // Avisado a cada gravação (a nuvem usa para enviar as mudanças).
   let aoSalvar = null
+  // Com a nuvem (js/nuvem.js), a cópia do navegador fica no IndexedDB (feita pela nuvem) e não no
+  // localStorage, e os ids novos são únicos entre computadores (não dependem do contador local).
+  let modoNuvem = false
 
   function empty() {
     return {
@@ -331,6 +334,11 @@ const Db = (function () {
   }
 
   function save() {
+    if (modoNuvem) {
+      storageOk = true
+      if (aoSalvar) { try { aoSalvar() } catch (e) { /* a nuvem cuida dos próprios erros */ } }
+      return
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
       storageOk = true
@@ -344,6 +352,14 @@ const Db = (function () {
   }
 
   function nextId(kind) {
+    // Na nuvem: id pelo relógio + sorteio, para dois computadores nunca darem o mesmo id.
+    // (O lote continua sequencial: o id dele vai no XML e é reservado na nuvem.)
+    if (modoNuvem && kind !== 'lote') {
+      let id = Date.now() * 1000 + Math.floor(Math.random() * 1000)
+      if (id <= (state.seq[kind] || 0)) id = (state.seq[kind] || 0) + 1
+      state.seq[kind] = id
+      return id
+    }
     state.seq[kind] = (state.seq[kind] || 0) + 1
     return state.seq[kind]
   }
@@ -397,7 +413,14 @@ const Db = (function () {
       try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true } catch (e) { storageOk = false }
     },
     texto: function () { return JSON.stringify(state) },
-    aoSalvar: function (fn) { aoSalvar = fn }
+    aoSalvar: function (fn) { aoSalvar = fn },
+    // Liga o modo nuvem e troca os dados em memória (objeto já lido). Não avisa a nuvem.
+    usarEstado: function (dados) {
+      modoNuvem = true
+      state = dados ? migrate(dados) : fresh()
+      storageOk = true
+    },
+    modoNuvem: function () { return modoNuvem }
   }
 })()
 
@@ -1021,7 +1044,10 @@ const Repo = {
     if (semNome) errors.unshift('Informe o nome do profissional em Prestador.')
     return errors
   },
-  createLote: function (guideIds) {
+  // opcoes.soConferir: só valida (antes de reservar na nuvem); opcoes.reserva: { id, number } reservados
+  // na nuvem (js/nuvem.js), para dois computadores nunca gerarem o mesmo lote nem a mesma guia em dois lotes.
+  createLote: function (guideIds, opcoes) {
+    opcoes = opcoes || {}
     if (guideIds.length === 0) throw new Error('Selecione ao menos uma guia.')
     if (guideIds.length > TISS.MAX_GUIDES_PER_LOTE) {
       throw new Error('Um lote pode conter no máximo ' + TISS.MAX_GUIDES_PER_LOTE + ' guias.')
@@ -1048,8 +1074,13 @@ const Repo = {
     if (guides.some(function (g) { return g.contractorId !== guides[0].contractorId || Repo.contractorKey(g) !== Repo.contractorKey(guides[0]) })) {
       throw new Error('As guias selecionadas têm contratados diferentes (quem recebe do convênio). Gere um lote para cada contratado.')
     }
+    if (opcoes.soConferir) return { operatorId: operatorId }
     // Contador por convênio: um número de lote nunca é reutilizado, mesmo após excluir um lote.
     const operator = Repo.operator(operatorId)
+    if (opcoes.reserva) {
+      operator.lastLoteNumber = Math.max(operator.lastLoteNumber || 0, Number(opcoes.reserva.number) - 1)
+      Db.state.seq.lote = Math.max(Db.state.seq.lote || 0, opcoes.reserva.id - 1)
+    }
     operator.lastLoteNumber = (operator.lastLoteNumber || 0) + 1
     const lote = {
       id: Db.nextId('lote'), uid: Db.uid(),

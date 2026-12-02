@@ -143,6 +143,21 @@ service cloud.firestore {
       allow read: if admin();
     }
 
+    // Formato novo dos dados (js/nuvem.js): um documento por registro, números de guia em uso e
+    // contadores de lote. Só o dono do login lê e grava.
+    match /contas/{clienteId} {
+      allow read, write: if dono(clienteId);
+      match /registros/{registro} {
+        allow read, delete: if dono(clienteId);
+        allow create, update: if dono(clienteId)
+          && (!('dados' in request.resource.data) || request.resource.data.dados == null
+              || (request.resource.data.dados is string && request.resource.data.dados.size() < 900000));
+      }
+      match /numeros/{numero} {
+        allow read, write: if dono(clienteId);
+      }
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;
