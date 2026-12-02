@@ -87,6 +87,19 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
     return Object.assign(resto, estado, { seq: seq })
   }
 
+  // JSON atual de um registro (null se não existir aqui).
+  function jsonAtual(id) {
+    if (id === '_conta') {
+      const resto = {}
+      Object.keys(Db.state).forEach(function (k) { if (LISTAS.indexOf(k) < 0 && k !== 'seq') resto[k] = Db.state[k] })
+      return JSON.stringify(resto)
+    }
+    const lista = id.split('_')[0]
+    const num = Number(id.split('_').slice(1).join('_'))
+    const x = (Db.state[lista] || []).find(function (r) { return r.id === num })
+    return x ? JSON.stringify(x) : null
+  }
+
   // O que mudou neste navegador e ainda não está na nuvem.
   function pendencias() {
     const atual = registrosDe(Db.state)
@@ -306,8 +319,7 @@ window.Nuvem = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
   function aplicarRemoto(id, d) {
     const e = espelho[id]
     if (e && e.v >= d.versao) return false
-    const atual = registrosDe(Db.state)[id]
-    const localJson = atual ? atual.json : null
+    const localJson = jsonAtual(id)
     const localMudou = e ? localJson !== e.j : localJson !== null
     if (ms(d.alteradoEm) > ultimoSync) ultimoSync = ms(d.alteradoEm)
     if (localMudou) {
