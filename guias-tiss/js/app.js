@@ -2145,6 +2145,101 @@
   // Backup
   // ---------------------------------------------------------------------------
 
+  // ----- Guias perdidas na sincronização antiga: procura nas cópias antigas guardadas neste computador
+  // (localStorage, do tempo em que os dados ficavam só no navegador ou na nuvem antiga) guias que não
+  // existem mais na conta, e deixa o usuário escolher quais recuperar.
+  function copiasAntigas() {
+    const email = window.Assinatura && window.Assinatura.email ? window.Assinatura.email() : ''
+    const chaves = ['guias-tiss:dados:' + email, 'guias-tiss:base:' + email, 'guias-tiss:dados']
+    const out = []
+    chaves.forEach(function (k) {
+      let t = null
+      try { t = localStorage.getItem(k) } catch (e) { /* ok */ }
+      if (!t) return
+      try { const d = JSON.parse(t); if (d && Array.isArray(d.guides)) out.push(d) } catch (e) { /* ok */ }
+    })
+    return out
+  }
+  function chaveGuia(g, ops) {
+    const op = Db.byId(ops || [], g.operatorId)
+    return [Fmt.normalize(op ? op.name : String(g.operatorId)), String(g.providerGuideNumber || '').trim(), String(g.cardNumber || '').replace(/\D/g, '')].join('|')
+  }
+  function guiasPerdidas() {
+    const atuais = {}
+    const uids = {}
+    Db.state.guides.forEach(function (g) { atuais[chaveGuia(g, Db.state.operators)] = true; if (g.uid) uids[g.uid] = true })
+    const achadas = []
+    const vistas = {}
+    copiasAntigas().forEach(function (d) {
+      d.guides.forEach(function (g) {
+        const k = chaveGuia(g, d.operators)
+        if ((g.uid && uids[g.uid]) || atuais[k] || vistas[k]) return
+        vistas[k] = true
+        const p = Db.byId(d.patients || [], g.patientId)
+        const op = Db.byId(d.operators || [], g.operatorId)
+        achadas.push({ guia: g, paciente: p, convenio: op, copia: d })
+      })
+    })
+    return achadas.sort(function (a, b) { return String(b.guia.serviceDate || '').localeCompare(String(a.guia.serviceDate || '')) })
+  }
+  function mostrarGuiasPerdidas() {
+    const lista = guiasPerdidas()
+    const caixa = $('#perdidas')
+    if (!lista.length) { caixa.innerHTML = '<p class="empty">Nenhuma guia perdida encontrada neste computador.</p>'; return }
+    caixa.innerHTML = '<p style="margin-top:10px"><strong>' + lista.length + (lista.length === 1 ? ' guia encontrada' : ' guias encontradas') + '</strong> neste computador ' + (lista.length === 1 ? 'que não está mais' : 'que não estão mais') + ' na sua conta. ' +
+      'Confira e marque as que devem voltar (se alguma foi excluída de propósito, deixe desmarcada).</p>' +
+      '<div class="table-wrap"><table class="list"><thead><tr><th></th><th>Nº</th><th>Tipo</th><th>Data</th><th>Beneficiário</th><th>Convênio</th></tr></thead><tbody>' +
+      lista.map(function (x, i) {
+        return '<tr><td><input type="checkbox" data-perdida="' + i + '" checked></td><td class="mono">' + esc(x.guia.providerGuideNumber || '—') + '</td>' +
+          '<td>' + esc(guideTypeLabel(x.guia.guideType)) + '</td><td>' + esc(Fmt.date(x.guia.serviceDate)) + '</td>' +
+          '<td>' + esc(x.paciente ? x.paciente.name : '—') + '</td><td>' + esc(x.convenio ? x.convenio.name : '—') + '</td></tr>'
+      }).join('') + '</tbody></table></div>' +
+      '<div class="form-actions"><button class="btn solid" id="recuperar-perdidas">Recuperar as marcadas</button></div>'
+    $('#recuperar-perdidas').addEventListener('click', function () {
+      const marcadas = $$('[data-perdida]').filter(function (c) { return c.checked }).map(function (c) { return lista[Number(c.dataset.perdida)] })
+      if (!marcadas.length) return toast('Marque ao menos uma guia.', true)
+      let voltaram = 0
+      const pulos = []
+      marcadas.forEach(function (x) {
+        const g = Db.clone(x.guia)
+        // Convênio: mesmo id e nome; senão, pelo nome.
+        let op = Db.byId(Db.state.operators, g.operatorId)
+        if (!op || (x.convenio && Fmt.normalize(op.name) !== Fmt.normalize(x.convenio.name))) {
+          op = x.convenio ? Db.state.operators.find(function (o) { return Fmt.normalize(o.name) === Fmt.normalize(x.convenio.name) }) : null
+        }
+        if (!op) { pulos.push(g.providerGuideNumber + ' (convênio não encontrado)'); return }
+        g.operatorId = op.id
+        if (!Db.byId(Db.state.contractors, g.contractorId)) g.contractorId = Repo.current().id
+        const contr = Db.byId(Db.state.contractors, g.contractorId)
+        if (!Db.byId(Db.state.doctors, g.doctorId) && contr && contr.doctorIds.length) g.doctorId = contr.doctorIds[0]
+        // Beneficiário: pela carteirinha ou nome; senão volta junto.
+        if (x.paciente) {
+          const card = String(x.paciente.insuranceCardNumber || g.cardNumber || '').replace(/\D/g, '')
+          let pa = Db.state.patients.find(function (p) { return card && String(p.insuranceCardNumber || '').replace(/\D/g, '') === card }) ||
+            Db.state.patients.find(function (p) { return Fmt.normalize(p.name) === Fmt.normalize(x.paciente.name) })
+          if (!pa) {
+            pa = Db.clone(x.paciente)
+            pa.id = Db.nextId('patient')
+            pa.uid = Db.uid()
+            if (pa.insuranceOperatorId != null) pa.insuranceOperatorId = op.id
+            Db.state.patients.push(pa)
+          }
+          g.patientId = pa.id
+        }
+        g.id = Db.nextId('guide')
+        g.uid = Db.uid()
+        g.loteId = null
+        if (g.linkedSadtId != null) g.linkedSadtId = null
+        if (g.linkedHonorId != null) g.linkedHonorId = null
+        Db.state.guides.push(g)
+        voltaram++
+      })
+      Db.save()
+      toast(voltaram + (voltaram === 1 ? ' guia recuperada.' : ' guias recuperadas.') + (pulos.length ? ' Não recuperadas: ' + pulos.join(', ') : ''), !!pulos.length)
+      mostrarGuiasPerdidas()
+    })
+  }
+
   function viewBackup() {
     const st = Db.state
     let used = 0
@@ -2159,8 +2254,13 @@
       '<div class="form-actions"><button class="btn solid" id="export">Baixar backup</button>' +
       '<label class="btn" for="import-file">Restaurar backup…</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>' +
       '<div id="msg"></div></div>' +
+      (window.Nuvem ? '<div class="card"><h2>Guias que sumiram</h2><p class="muted" style="margin-top:6px">' +
+        'Antes de 02/12/2026, quando duas pessoas salvavam ao mesmo tempo, uma guia podia se perder na nuvem. ' +
+        'Se ela foi digitada <strong>neste computador</strong>, a cópia antiga pode ainda estar guardada aqui. Faça a busca em cada computador da clínica.</p>' +
+        '<div class="form-actions"><button class="btn" id="procurar-perdidas">Procurar guias perdidas neste computador</button></div><div id="perdidas"></div></div>' : '') +
       '<div class="card"><h2>Apagar tudo</h2><p class="muted" style="margin-top:6px">' + (window.Nuvem ? 'Remove todos os dados da sua conta, na nuvem e em todos os computadores. Baixe um backup antes.' : 'Remove todos os dados deste navegador. Baixe um backup antes.') + '</p>' +
       '<div class="form-actions"><button class="btn danger" id="reset">Apagar todos os dados</button></div></div>'
+    if ($('#procurar-perdidas')) $('#procurar-perdidas').addEventListener('click', mostrarGuiasPerdidas)
     $('#export').addEventListener('click', function () {
       const stamp = Fmt.today()
       download('guias-tiss-backup-' + stamp + '.json', Db.exportJson(), 'application/json', false)
