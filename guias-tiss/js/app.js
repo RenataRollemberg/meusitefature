@@ -551,7 +551,7 @@
         professionalName: '', councilCode: '06', councilNumber: '', councilUf: Db.state.settings.councilUf || '33', cbos: ''
       },
       requestDate: '', character: '1', clinicalIndication: '', specialCoverage: '',
-      serviceType: '23', identifyExecutor: true, executorRole: '', procedures: [emptyItem()]
+      serviceType: tipoAtendimentoPadrao() || '23', identifyExecutor: true, executorRole: '', procedures: [emptyItem()]
     }
   }
 
@@ -762,6 +762,12 @@
     })
   }
 
+  // Tipo de atendimento padrão da SP/SADT, definido pela Remasol no painel para esta conta (ex.: 03 — Outras terapias).
+  function tipoAtendimentoPadrao() {
+    const c = window.Assinatura && window.Assinatura.cliente && window.Assinatura.cliente()
+    return (c && c.padraoTipoAtendimento) || ''
+  }
+
   // Guia nova a partir de um modelo: tudo do modelo + número, data e contratado de agora.
   function guiaDoModelo(modelo, type) {
     if (!modelo) return newGuide(type)
@@ -773,6 +779,7 @@
     if (g.patientId && !Repo.patient(g.patientId)) g.patientId = null
     g.providerGuideNumber = Repo.nextProviderGuideNumber(g.operatorId)
     g.serviceDate = Fmt.today()
+    if (g.sadt && tipoAtendimentoPadrao()) g.sadt.serviceType = tipoAtendimentoPadrao()
     if (g.hon) g.hon.issueDate = Fmt.today()
     return g
   }

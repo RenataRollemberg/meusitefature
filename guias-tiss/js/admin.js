@@ -329,6 +329,13 @@
       '</div>' +
       '<label class="field c3" id="teste-wrap">Período grátis até<input id="testeAte" type="date" value="' + esc(dataCampo(c.testeAte)) + '"><span class="hint">Vazio = ' + DIAS_TESTE + ' dias da criação da conta</span></label>' +
       '</div>' +
+      '<div class="form-section">Preferências das guias</div><div class="grid">' +
+      '<label class="field c6">Tipo de atendimento padrão (SP/SADT)<select id="padrao-tipo">' +
+      [['', 'Padrão do sistema (23 — Exame)'], ['03', '03 — Outras terapias'], ['23', '23 — Exame'], ['04', '04 — Consulta'], ['02', '02 — Pequena cirurgia'],
+        ['13', '13 — Pequenos atendimentos'], ['08', '08 — Quimioterapia'], ['09', '09 — Radioterapia'], ['10', '10 — Terapia renal substitutiva (TRS)'], ['01', '01 — Remoção']]
+        .map(function (o) { return '<option value="' + o[0] + '"' + ((c.padraoTipoAtendimento || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') +
+      '</select><span class="hint">Toda guia SP/SADT nova (e as feitas por modelo) já vem com este tipo; dá para trocar na guia.</span></label>' +
+      '</div>' +
       '<div class="form-section">Serviço ' + esc(Planos.FATURISTA.nome) + '</div>' +
       '<label class="check"><input type="checkbox" id="fat-ativo"' + (fat.ativo ? ' checked' : '') + '>Este cliente contratou o serviço ' + esc(Planos.FATURISTA.nome) + '</label>' +
       '<div class="grid" id="fat-campos" style="margin-top:12px">' +
@@ -368,6 +375,7 @@
         testeAte: $('#testeAte').value,
         observacao: $('#obs').value.trim(),
         linkPagamento: $('#link').value.trim(),
+        padraoTipoAtendimento: $('#padrao-tipo').value || null,
         personalizado: {
           valor: parseDinheiro($('#pers-valor').value),
           medicos: quantidade($('#pers-medicos').value),
@@ -436,6 +444,7 @@
         testeAte: d.status === 'teste' && d.testeAte ? firebase.firestore.Timestamp.fromDate(new Date(d.testeAte + 'T23:59:59')) : null,
         observacao: d.observacao,
         linkPagamento: d.linkPagamento,
+        padraoTipoAtendimento: d.padraoTipoAtendimento,
         personalizadoValor: d.plano === 'personalizado' ? Math.round(d.personalizado.valor * 100) / 100 : null,
         personalizadoMedicos: d.plano === 'personalizado' ? d.personalizado.medicos : null,
         personalizadoConvenios: d.plano === 'personalizado' ? d.personalizado.convenios : null,
