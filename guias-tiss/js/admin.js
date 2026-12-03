@@ -253,7 +253,13 @@
               '<td>' + acessosTexto(c) + '</td></tr>'
           }).join('') + '</tbody></table>'
         : '<p class="empty">' + (clientes.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Clique em "Cadastrar cliente".') + '</p>') +
-      '</div>'
+      '</div>' +
+      '<h2 style="margin-top:28px">Prestadores cadastrados</h2>' +
+      '<p class="sub">Cada CNPJ de contratado e cada médico que fatura no próprio CPF fica preso à conta que o cadastrou, mesmo depois de excluído. ' +
+      'Consulte aqui de quem é e libere só quando a troca for legítima (por exemplo, a clínica mudou de faturista).</p>' +
+      '<form id="f-prestador" class="filters"><label class="field">CNPJ ou CPF<input id="p-doc" inputmode="numeric" placeholder="00.000.000/0000-00 ou 000.000.000-00"></label>' +
+      '<button class="btn" type="submit">Consultar</button></form>' +
+      '<div id="p-res"></div>'
 
     $('#novo').addEventListener('click', function () { telaForm(null) })
     $$('[data-acessos]').forEach(function (b) {
@@ -285,6 +291,59 @@
         telaForm(clientes.find(function (c) { return c.id === b.dataset.editar }))
       })
     })
+    $('#f-prestador').addEventListener('submit', function (e) {
+      e.preventDefault()
+      consultarPrestador($('#p-doc').value)
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prestadores cadastrados (coleção "exclusivos", ver js/exclusivos.js)
+  // ---------------------------------------------------------------------------
+
+  // Mesmo código embaralhado que o app usa: SHA-256 de "guias-tiss:cnpj:<14 dígitos>" ou "guias-tiss:cpf:<11 dígitos>".
+  function chavePrestador(chave) {
+    const bytes = new TextEncoder().encode('guias-tiss:' + chave)
+    return crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2) }).join('')
+    })
+  }
+
+  function consultarPrestador(texto) {
+    const res = $('#p-res')
+    const n = String(texto || '').replace(/\D/g, '')
+    if (n.length !== 14 && n.length !== 11) {
+      res.innerHTML = '<div class="alert warn">Digite um CNPJ (14 números) ou um CPF (11 números).</div>'
+      return
+    }
+    const chave = (n.length === 14 ? 'cnpj:' : 'cpf:') + n
+    const nome = n.length === 14
+      ? 'CNPJ ' + n.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+      : 'CPF ' + n.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+    res.innerHTML = '<p class="muted">Consultando…</p>'
+    let id = ''
+    chavePrestador(chave).then(function (h) {
+      id = h
+      return comTempo(db.collection('exclusivos').doc(id).get())
+    }).then(function (doc) {
+      if (!doc.exists) {
+        res.innerHTML = '<div class="alert">' + esc(nome) + ' está livre: nenhuma conta cadastrou.</div>'
+        return
+      }
+      const dono = doc.data().dono || ''
+      const cliente = clientes.find(function (c) { return c.id === dono })
+      res.innerHTML = '<div class="alert warn">' + esc(nome) + ' pertence à conta <strong>' + esc(dono) + '</strong>' +
+        (cliente && cliente.nome ? ' (' + esc(cliente.nome) + ')' : '') +
+        (doc.data().criadoEm ? ', registrado em ' + esc(dataTexto(doc.data().criadoEm)) : '') + '. ' +
+        '<button type="button" class="btn small" id="p-liberar">Liberar para outra conta</button></div>'
+      $('#p-liberar').addEventListener('click', function () {
+        if (!confirm('Liberar o ' + nome + '? Ele poderá ser cadastrado por outra conta. Se ainda estiver na conta ' + dono + ', ela reserva de novo na próxima vez que entrar.')) return
+        comTempo(db.collection('exclusivos').doc(id).delete()).then(function () {
+          toast(nome + ' liberado.')
+          res.innerHTML = '<div class="alert">' + esc(nome) + ' liberado.</div>'
+        }).catch(function (err) { res.innerHTML = erroHtml(err) })
+      })
+    }).catch(function (err) { res.innerHTML = erroHtml(err) })
   }
 
   // ---------------------------------------------------------------------------

@@ -109,6 +109,8 @@ service cloud.firestore {
 
     // Coleção "exclusivos": cada CNPJ de contratado e cada médico que fatura no próprio CPF fica em
     // uma conta só. O nome do documento é um código embaralhado (SHA-256) do número; dentro, só a conta dona.
+    // A reserva é permanente: o cliente não apaga (excluir o prestador não libera o CNPJ/CPF para outra
+    // conta). Só a Remasol libera, pelo painel.
     match /exclusivos/{chave} {
       allow read: if admin() || (logado() && resource.data.dono == emailDoUsuario());
       allow create: if logado() && request.auth.token.email_verified == true
@@ -119,7 +121,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['dono', 'criadoEm'])
         && request.resource.data.dono == emailDoUsuario()
         && request.resource.data.criadoEm == request.time;
-      allow delete: if admin() || (logado() && resource.data.dono == emailDoUsuario());
+      allow delete: if admin();
     }
 
     // Acessos: cada navegador que entra no login (código do aparelho, navegador, sistema, último acesso).

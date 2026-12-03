@@ -5,6 +5,10 @@
 //
 // A reserva fica na coleção "exclusivos" do Firestore: o nome do documento é um código embaralhado
 // (SHA-256) do CNPJ/CPF, e dentro só o e-mail da conta dona. O número em si não é gravado.
+//
+// A reserva é permanente: excluir o prestador da conta NÃO libera o CNPJ/CPF. Assim ninguém exclui
+// e cadastra de novo em outro e-mail para ganhar outro período grátis. Só a Remasol libera, no painel
+// (Clientes → Prestadores cadastrados → Liberar), por exemplo quando a clínica troca de faturista.
 'use strict'
 
 window.Exclusivos = typeof loginAtivo === 'function' && loginAtivo() ? (function () {
@@ -70,20 +74,11 @@ window.Exclusivos = typeof loginAtivo === 'function' && loginAtivo() ? (function
     })
   }
 
-  function liberar(chave) {
-    return hash(chave).then(function (id) {
-      return comTempo(db.collection('exclusivos').doc(id).delete(), 10000)
-    }).then(function () {
-      gravarCache(lerCache().filter(function (k) { return k !== chave }))
-    }).catch(function () { /* tenta de novo na próxima */ })
-  }
-
-  // Confere tudo o que a conta usa: reserva o que falta e libera o que saiu.
+  // Confere tudo o que a conta usa e reserva o que falta. O que saiu da conta continua reservado.
   function sincronizar() {
     if (!db || !email) return
     const quer = chavesDaConta()
     const tem = lerCache()
-    tem.filter(function (k) { return quer.indexOf(k) < 0 }).forEach(liberar)
     quer.filter(function (k) { return tem.indexOf(k) < 0 }).forEach(function (k) {
       reservar(k).then(function (ok) {
         if (ok || avisados[k]) return
