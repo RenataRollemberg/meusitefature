@@ -15,8 +15,8 @@ const CONFIG = {
   // a lei de comércio eletrônico (Decreto 7.962/2013) pede nome, CPF ou CNPJ e endereço.
   responsavel: {
     nome: "Renata Rollemberg",
-    documento: "",
-    endereco: "",
+    documento: "053.718.687-55",
+    endereco: "Rua Vitor Frond, Coelho Neto, Rio de Janeiro/RJ, CEP 21530-090",
   },
 
   // FASE 2: endereço do sistema de geração de XML

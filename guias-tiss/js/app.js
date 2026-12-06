@@ -682,11 +682,15 @@
       '</div></div>'
   }
 
-  // Só para os logins em FERIADOS_RJ_EMAILS (firebase-config.js): também pula feriados do RJ.
+  // Pula também feriados do RJ quando a Remasol marcou "Pular feriados do RJ" no painel para esta conta
+  // (ou, se a opção nunca foi salva, quando o e-mail está em FERIADOS_RJ_MD5 no firebase-config.js).
   function pulaFeriadosRJ() {
     try {
-      return !!(window.Feriados && window.Assinatura && window.Assinatura.email && typeof FERIADOS_RJ_EMAILS !== 'undefined' &&
-        FERIADOS_RJ_EMAILS.indexOf(window.Assinatura.email()) !== -1)
+      if (!window.Feriados || !window.Assinatura) return false
+      const c = window.Assinatura.cliente && window.Assinatura.cliente()
+      if (c && typeof c.feriadosRJ === 'boolean') return c.feriadosRJ
+      return typeof FERIADOS_RJ_MD5 !== 'undefined' && typeof md5 === 'function' && window.Assinatura.email &&
+        FERIADOS_RJ_MD5.indexOf(md5(String(window.Assinatura.email() || '').trim().toLowerCase())) !== -1
     } catch (e) { return false }
   }
 

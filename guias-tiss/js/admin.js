@@ -5,6 +5,14 @@
 // as regras do Firestore (firestore.rules) garantem isso também no servidor.
 'use strict'
 
+// "Pular feriados do RJ": vale o que foi salvo no painel; se nunca foi salvo, a lista FERIADOS_RJ_MD5.
+function feriadosRJMarcado(c) {
+  if (typeof c.feriadosRJ === 'boolean') return c.feriadosRJ
+  try {
+    return typeof FERIADOS_RJ_MD5 !== 'undefined' && typeof md5 === 'function' && FERIADOS_RJ_MD5.indexOf(md5(String(c.email || c.id || '').trim().toLowerCase())) !== -1
+  } catch (e) { return false }
+}
+
 ;(function () {
   const painel = document.getElementById('painel')
   const contaEl = document.getElementById('conta')
@@ -394,6 +402,7 @@
         ['13', '13 — Pequenos atendimentos'], ['08', '08 — Quimioterapia'], ['09', '09 — Radioterapia'], ['10', '10 — Terapia renal substitutiva (TRS)'], ['01', '01 — Remoção']]
         .map(function (o) { return '<option value="' + o[0] + '"' + ((c.padraoTipoAtendimento || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>' }).join('') +
       '</select><span class="hint">Toda guia SP/SADT nova (e as feitas por modelo) já vem com este tipo; dá para trocar na guia.</span></label>' +
+      '<label class="check c6" style="align-self:center"><input type="checkbox" id="feriados-rj"' + (feriadosRJMarcado(c) ? ' checked' : '') + '>Pular feriados do RJ nas sessões repetidas (além dos domingos)</label>' +
       '</div>' +
       '<div class="form-section">Serviço ' + esc(Planos.FATURISTA.nome) + '</div>' +
       '<label class="check"><input type="checkbox" id="fat-ativo"' + (fat.ativo ? ' checked' : '') + '>Este cliente contratou o serviço ' + esc(Planos.FATURISTA.nome) + '</label>' +
@@ -435,6 +444,7 @@
         observacao: $('#obs').value.trim(),
         linkPagamento: $('#link').value.trim(),
         padraoTipoAtendimento: $('#padrao-tipo').value || null,
+        feriadosRJ: $('#feriados-rj').checked,
         personalizado: {
           valor: parseDinheiro($('#pers-valor').value),
           medicos: quantidade($('#pers-medicos').value),
@@ -504,6 +514,7 @@
         observacao: d.observacao,
         linkPagamento: d.linkPagamento,
         padraoTipoAtendimento: d.padraoTipoAtendimento,
+        feriadosRJ: d.feriadosRJ,
         personalizadoValor: d.plano === 'personalizado' ? Math.round(d.personalizado.valor * 100) / 100 : null,
         personalizadoMedicos: d.plano === 'personalizado' ? d.personalizado.medicos : null,
         personalizadoConvenios: d.plano === 'personalizado' ? d.personalizado.convenios : null,
