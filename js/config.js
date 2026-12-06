@@ -16,7 +16,7 @@ const CONFIG = {
   responsavel: {
     nome: "Renata Rollemberg",
     documento: "053.718.687-55",
-    endereco: "",
+    endereco: "Rua Vitor Frond, Coelho Neto, Rio de Janeiro/RJ, CEP 21530-090",
   },
 
   // FASE 2: endereço do sistema de geração de XML
