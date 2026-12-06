@@ -402,3 +402,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--verde); bor
   .menu--simples a:not(.botao) { display: none; }
   .menu--simples .botao { padding: 10px 16px; font-size: .9rem; }
 }
+
+/* Vídeo de demonstração no topo */
+.vitrine__video { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 576; background: var(--azul); }
+.vitrine__legenda { text-align: center; padding: 8px 12px; font-size: .85rem; background: #fff; border-top: 1px solid var(--borda); }
+.vitrine__legenda a { color: var(--verde); font-weight: 600; text-decoration: none; }
+.vitrine__legenda a:hover { text-decoration: underline; }
