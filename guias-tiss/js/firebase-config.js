@@ -46,6 +46,8 @@ const DIAS_TESTE = 30
 // valor do serviço Faturista de cada cliente. Precisa ser igual à lista em firestore.rules.
 const ADMIN_EMAILS = ['remasolfaturetiss@gmail.com']
 
-// Logins em que as sessões repetidas (SP/SADT) também pulam feriados nacionais,
-// do estado do RJ e do município do Rio de Janeiro (além dos domingos).
-const FERIADOS_RJ_EMAILS = ['colunnagymx@gmail.com']
+// Logins em que as sessões repetidas (SP/SADT) também pulam feriados nacionais, do estado do RJ e do
+// município do Rio de Janeiro (além dos domingos). Fica o código MD5 do e-mail, não o e-mail.
+// O jeito certo de ligar/desligar é no painel (cliente → Preferências das guias → "Pular feriados do RJ");
+// esta lista só vale para quem ainda não teve a opção marcada ou desmarcada no painel.
+const FERIADOS_RJ_MD5 = ['ae65236d344ac8c50e11bd6389938f45']
