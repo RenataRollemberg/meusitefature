@@ -15,7 +15,7 @@ const CONFIG = {
   // a lei de comércio eletrônico (Decreto 7.962/2013) pede nome, CPF ou CNPJ e endereço.
   responsavel: {
     nome: "Renata Rollemberg",
-    documento: "",
+    documento: "053.718.687-55",
     endereco: "",
   },
 
