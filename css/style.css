@@ -403,7 +403,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--verde); bor
   .menu--simples .botao { padding: 10px 16px; font-size: .9rem; }
 }
 
-/* Vídeo de demonstração */
-.video-demo { max-width: 960px; margin: 36px auto 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--borda); box-shadow: 0 18px 40px rgba(10, 42, 60, .12); background: var(--azul); }
-.video-demo video { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 576; }
-.video-demo__acao { text-align: center; margin-top: 28px; }
+/* Vídeo de demonstração no topo */
+.vitrine__video { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 576; background: var(--azul); }
+.vitrine__legenda { text-align: center; padding: 8px 12px; font-size: .85rem; background: #fff; border-top: 1px solid var(--borda); }
+.vitrine__legenda a { color: var(--verde); font-weight: 600; text-decoration: none; }
+.vitrine__legenda a:hover { text-decoration: underline; }
