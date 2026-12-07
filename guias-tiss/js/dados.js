@@ -732,6 +732,8 @@ const Repo = {
   // ----- Tabela de valores de cada convênio
   // Cada convênio paga um valor próprio por procedimento. A guia só usa o valor do convênio
   // escolhido; sem valor cadastrado, a guia avisa e o valor é digitado.
+  // Campos a mais guardados com materiais/medicamentos/taxas na tabela do convênio (vêm preenchidos na despesa).
+  PRICE_EXTRAS: ['unit', 'anvisa', 'manufacturerRef', 'operatingPermit'],
   cleanPrices: function (list) {
     const seen = {}
     return list.map(function (p) {
@@ -741,7 +743,9 @@ const Repo = {
       const key = p.tableCode + '|' + code
       if (seen[key]) throw new Error('O procedimento ' + code + ' aparece duas vezes na tabela de valores.')
       seen[key] = true
-      return { tableCode: p.tableCode || '22', code: code, description: String(p.description || '').trim(), value: Calc.round2(p.value) }
+      const item = { tableCode: p.tableCode || '22', code: code, description: String(p.description || '').trim(), value: Calc.round2(p.value) }
+      Repo.PRICE_EXTRAS.forEach(function (k) { if (p[k]) item[k] = String(p[k]).trim() })
+      return item
     }).sort(function (a, b) { return a.code.localeCompare(b.code) })
   },
   // Valor combinado com o convênio para o procedimento, ou null se não houver.
@@ -762,13 +766,21 @@ const Repo = {
     if (!code) throw new Error('Informe o código do procedimento.')
     if (!(input.value >= 0)) throw new Error('Valor inválido.')
     const own = Repo.priceFor(operatorId, input.tableCode, code)
+    let item = own
     if (own) {
       own.value = Calc.round2(input.value)
       if (input.description && input.description.trim()) own.description = input.description.trim()
     } else {
-      op.prices.push({ tableCode: input.tableCode, code: code, description: String(input.description || '').trim(), value: Calc.round2(input.value) })
+      item = { tableCode: input.tableCode, code: code, description: String(input.description || '').trim(), value: Calc.round2(input.value) }
+      op.prices.push(item)
       op.prices.sort(function (a, b) { return a.code.localeCompare(b.code) })
     }
+    Repo.PRICE_EXTRAS.forEach(function (k) {
+      if (input[k] === undefined) return
+      const v = String(input[k] || '').trim()
+      if (v) item[k] = v
+      else delete item[k]
+    })
     Db.save()
     return op
   },

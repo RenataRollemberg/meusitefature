@@ -739,11 +739,14 @@
       '<div class="item-head"><strong>DESPESA ' + (i + 1) + '</strong>' +
       '<button type="button" class="link-btn danger" data-remove-expense="' + i + '">Remover</button></div>' +
       '<div class="grid">' +
-      '<label class="field c4">Tipo <span class="req">*</span><select data-e="type">' + options(TISS.EXPENSE_TYPES, e.type) + '</select></label>' +
-      '<label class="field c2">Tabela<select data-e="tableCode">' + options(TISS.TABLES.map(function (t) { return { value: t.value, label: t.value } }), e.tableCode) + '</select></label>' +
-      '<label class="field c3">Código <span class="req">*</span><input class="code" data-e="code" maxlength="10" value="' + esc(e.code) + '"></label>' +
+      '<label class="field c3">Tipo <span class="req">*</span><select data-e="type">' + options(TISS.EXPENSE_TYPES, e.type) + '</select></label>' +
+      '<label class="field c3">Tabela<select data-e="tableCode">' + options(TISS.TABLES, e.tableCode) + '</select></label>' +
+      '<label class="field c3">Código <span class="req">*</span><input class="code" data-e="code" maxlength="10" value="' + esc(e.code) + '">' +
+      '<span class="hint" data-expense-hint></span></label>' +
       '<label class="field c3">Data<input type="date" data-e="date" value="' + esc(e.date) + '"><span class="hint">Vazio = data do atendimento</span></label>' +
-      '<label class="field c12">Descrição <span class="req">*</span><input data-e="description" maxlength="150" value="' + esc(e.description) + '" placeholder="Ex.: Luva cirúrgica estéril nº 7,5 / Dipirona 500 mg/ml"></label>' +
+      '<label class="field c2">Hora inicial<input type="time" data-e="startTime" value="' + esc(e.startTime) + '"></label>' +
+      '<label class="field c2">Hora final<input type="time" data-e="endTime" value="' + esc(e.endTime) + '"></label>' +
+      '<label class="field c8">Descrição <span class="req">*</span><input data-e="description" maxlength="150" value="' + esc(e.description) + '" placeholder="Ex.: Luva cirúrgica estéril nº 7,5 / Dipirona 500 mg/ml"></label>' +
       '<label class="field c4">Unidade de medida <span class="req">*</span><select data-e="unit">' + options(TISS.EXPENSE_UNITS, e.unit) + '</select></label>' +
       '<label class="field c2">Quantidade<input inputmode="decimal" data-e="quantity" value="' + esc(String(e.quantity).replace('.', ',')) + '"></label>' +
       '<label class="field c2">Fator red./acrésc.<input inputmode="decimal" data-e="factor" value="' + esc(Fmt.number2(e.factor).replace(/\./g, '')) + '"></label>' +
@@ -753,6 +756,8 @@
       '<label class="field c4">Registro ANVISA<input class="code" data-e="anvisa" maxlength="15" value="' + esc(e.anvisa) + '"></label>' +
       '<label class="field c4">Referência do fabricante<input data-e="manufacturerRef" maxlength="60" value="' + esc(e.manufacturerRef) + '"></label>' +
       '<label class="field c4">Autorização de funcionamento<input data-e="operatingPermit" maxlength="30" value="' + esc(e.operatingPermit) + '"></label>' +
+      '<div class="c12" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><button type="button" class="btn small" data-save-expense>Salvar no convênio</button>' +
+      '<span class="hint">Guarda descrição, unidade, valor e registro ANVISA deste código: na próxima guia, é só digitar o código.</span></div>' +
       '</div></div>'
   }
 
@@ -763,8 +768,8 @@
       return {
         type: get('type'),
         date: get('date'),
-        startTime: '',
-        endTime: '',
+        startTime: get('startTime'),
+        endTime: get('endTime'),
         tableCode: get('tableCode'),
         code: get('code').trim(),
         description: get('description').trim(),
@@ -1205,12 +1210,14 @@
       const sel = $('#p-catalog')
       if (!op) {
         sel.innerHTML = '<option value="">Escolha o convênio primeiro</option>'
-      } else if (!op.prices.length) {
-        sel.innerHTML = '<option value="">' + esc(op.name) + ' ainda não tem valores (cadastre em Convênios)</option>'
       } else {
-        sel.innerHTML = options(op.prices.map(function (p, i) {
-          return { value: i, label: p.code + ' — ' + (p.description || '') + ' — ' + Fmt.money(p.value) }
-        }), '', 'Escolher…')
+        // Materiais, medicamentos e taxas (tabelas 18, 19 e 20) não são procedimento da guia de consulta.
+        const procs = op.prices.map(function (p, i) { return { p: p, i: i } }).filter(function (x) { return ['18', '19', '20'].indexOf(x.p.tableCode) < 0 })
+        sel.innerHTML = !procs.length
+          ? '<option value="">' + esc(op.name) + ' ainda não tem valores (cadastre em Convênios)</option>'
+          : options(procs.map(function (x) {
+            return { value: x.i, label: x.p.code + ' — ' + (x.p.description || '') + ' — ' + Fmt.money(x.p.value) }
+          }), '', 'Escolher…')
       }
     }
 
@@ -1363,7 +1370,42 @@
           const info = TISS.EXPENSE_TYPES.find(function (x) { return x.value === e.target.value })
           if (info) $('[data-e="tableCode"]', e.target.closest('[data-expense]')).value = info.table
         }
+        if (e.target.dataset.e === 'code' || e.target.dataset.e === 'tableCode') preencherDespesa(e.target.closest('[data-expense]'))
         updateTotals()
+      })
+      // Código digitado que está na tabela do convênio: preenche descrição, unidade, valor e registros (só campos vazios).
+      const preencherDespesa = function (el) {
+        const get = function (k) { return $('[data-e="' + k + '"]', el) }
+        const hint = $('[data-expense-hint]', el)
+        const code = get('code').value.trim()
+        const opId = currentOperatorId()
+        const item = code ? Repo.priceFor(opId, get('tableCode').value, code) : null
+        if (!item) { hint.textContent = ''; return }
+        if (!get('description').value.trim() && item.description) get('description').value = item.description
+        if (item.unit && (!get('unit').value || get('unit').value === '036')) get('unit').value = item.unit
+        if (!(Fmt.parseMoney(get('unitValue').value) > 0)) get('unitValue').value = Fmt.moneyInput(item.value)
+        Repo.PRICE_EXTRAS.forEach(function (k) {
+          if (k !== 'unit' && item[k] && !get(k).value.trim()) get(k).value = item[k]
+        })
+        hint.textContent = '✓ Da tabela de ' + ((Repo.operator(opId) || {}).name || 'convênio')
+        updateTotals()
+      }
+      $('#expenses').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-save-expense]')
+        if (!b) return
+        const el = b.closest('[data-expense]')
+        const get = function (k) { return $('[data-e="' + k + '"]', el).value }
+        try {
+          const value = Fmt.parseMoney(get('unitValue'))
+          if (!get('code').trim()) throw new Error('Digite o código da despesa antes de salvar.')
+          if (!get('unitValue').trim() || Number.isNaN(value)) throw new Error('Digite o valor unitário antes de salvar.')
+          const op = Repo.savePrice(currentOperatorId(), {
+            tableCode: get('tableCode'), code: get('code'), description: get('description'), value: value,
+            unit: get('unit'), anvisa: get('anvisa'), manufacturerRef: get('manufacturerRef'), operatingPermit: get('operatingPermit')
+          })
+          $('[data-expense-hint]', el).textContent = '✓ Salvo na tabela de ' + op.name
+          toast('Despesa salva na tabela de ' + op.name + '.')
+        } catch (err) { toast(err.message, true) }
       })
       $('#expenses').addEventListener('input', updateTotals)
     }
@@ -1915,10 +1957,15 @@
     const idChoices = ID_TYPES.filter(function (t) { return t.value === 'codigo' || t.value === c.type || t.value === link.idType })
     const tableOptions = TISS.TABLES.map(function (t) { return { value: t.value, label: t.value } })
     function priceRow(p) {
-      return '<tr data-price-row>' +
+      const extras = {}
+      Repo.PRICE_EXTRAS.forEach(function (k) { if (p[k]) extras[k] = p[k] })
+      const unidade = p.unit ? (TISS.EXPENSE_UNITS.find(function (u) { return u.value === p.unit }) || { label: p.unit }).label : ''
+      const resumo = [unidade, p.anvisa ? 'ANVISA ' + p.anvisa : ''].filter(Boolean).join(' · ')
+      return '<tr data-price-row data-extras="' + esc(JSON.stringify(extras)) + '">' +
         '<td style="width:90px"><select data-pk="tableCode" aria-label="Tabela">' + options(tableOptions, p.tableCode) + '</select></td>' +
         '<td style="width:140px"><input class="code" data-pk="code" maxlength="10" aria-label="Código" value="' + esc(p.code) + '"></td>' +
-        '<td><input data-pk="description" maxlength="150" aria-label="Descrição" value="' + esc(p.description) + '"></td>' +
+        '<td><input data-pk="description" maxlength="150" aria-label="Descrição" value="' + esc(p.description) + '">' +
+        (resumo ? '<span class="hint">' + esc(resumo) + '</span>' : '') + '</td>' +
         '<td style="width:150px"><input inputmode="decimal" data-pk="value" aria-label="Valor" placeholder="0,00" value="' + esc(p.value === '' ? '' : Fmt.moneyInput(p.value) || '0,00') + '"></td>' +
         '<td class="row-actions"><button type="button" class="link-btn danger" data-remove-price>Remover</button></td></tr>'
     }
@@ -1938,7 +1985,7 @@
       '<label class="field c6" id="own-code-wrap">Código deste contratado no convênio <span class="req">*</span><input class="code" id="own-code" maxlength="14" value="' + esc(link.code || '') + '"></label>' +
       '</div>' +
       '<div class="form-section">Tabela de valores deste contratado</div>' +
-      '<p class="hint" style="margin-bottom:10px">Quanto este convênio paga a este contratado por procedimento. A guia usa estes valores quando este convênio é escolhido.</p>' +
+      '<p class="hint" style="margin-bottom:10px">Quanto este convênio paga a este contratado por procedimento, material, medicamento ou taxa. A guia usa estes valores quando este convênio é escolhido. Materiais e medicamentos entram aqui pelo botão "Salvar no convênio" da despesa na guia.</p>' +
       '<div class="grid"><label class="field c12">Adicionar procedimento da TUSS<input id="price-tuss" placeholder="Código ou nome do procedimento…"></label></div>' +
       '<div class="table-wrap" style="margin-top:12px"><table class="list"><thead><tr><th>Tabela</th><th>Código</th><th>Descrição</th><th>Valor (R$)</th><th></th></tr></thead>' +
       '<tbody id="prices">' + prices.map(priceRow).join('') + '</tbody></table>' +
@@ -1981,7 +2028,9 @@
         const raw = $('[data-pk="value"]', r).value
         const value = Fmt.parseMoney(raw)
         if (code && (!raw.trim() || Number.isNaN(value))) throw new Error('Informe o valor do procedimento ' + code + '.')
-        return { tableCode: $('[data-pk="tableCode"]', r).value, code: code, description: $('[data-pk="description"]', r).value, value: value }
+        let extras = {}
+        try { extras = JSON.parse(r.dataset.extras || '{}') } catch (err) { extras = {} }
+        return Object.assign(extras, { tableCode: $('[data-pk="tableCode"]', r).value, code: code, description: $('[data-pk="description"]', r).value, value: value })
       }).filter(function (p) { return p.code })
     }
     $('#f').addEventListener('submit', function (e) {
