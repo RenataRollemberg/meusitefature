@@ -328,3 +328,14 @@ pre.xml {
 .resumo-lotes strong { font-size: 1.15rem; }
 .resumo-lotes .alerta { border-color: var(--red); background: var(--red-soft); }
 .resumo-lotes .alerta strong { color: var(--red); }
+
+/* Busca de beneficiário na guia */
+.busca-benef { position: relative; }
+.busca-benef .tuss-results button { align-items: baseline; }
+.busca-benef .busca-vazia { margin: 0; padding: 10px 12px; color: var(--muted); font-size: .9rem; border-bottom: 1px solid var(--line); }
+.busca-benef .busca-cadastrar { color: var(--blue); font-weight: 600; }
+.busca-benef > label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.busca-benef > label .req { color: var(--red); }
+.busca-benef > input { display: block; margin-top: 4px; width: 100%; }
+.busca-benef > .hint { display: block; margin-top: 4px; }
+.busca-benef > .tuss-results { top: 66px; }
