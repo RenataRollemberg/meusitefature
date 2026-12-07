@@ -317,3 +317,14 @@ pre.xml {
   background: var(--ink, #10243e); color: #fff; padding: 10px 16px; border-radius: 10px;
   font-size: 0.9rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); max-width: min(92vw, 520px); text-align: center;
 }
+
+/* Controle dos lotes */
+.tag.red { background: var(--red-soft); color: var(--red); }
+.hint.aviso { color: var(--red); font-weight: 600; }
+.controle-lote .item-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.resumo-lotes { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.resumo-lotes > div { background: var(--sheet, #fff); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; min-width: 180px; }
+.resumo-lotes span { display: block; font-size: .8rem; color: var(--muted); }
+.resumo-lotes strong { font-size: 1.15rem; }
+.resumo-lotes .alerta { border-color: var(--red); background: var(--red-soft); }
+.resumo-lotes .alerta strong { color: var(--red); }

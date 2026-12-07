@@ -1611,30 +1611,64 @@
   // Lotes
   // ---------------------------------------------------------------------------
 
+  const SITUACOES_LOTE = {
+    gerado: '<span class="tag">Gerado</span>',
+    enviado: '<span class="tag amber">Enviado · aguardando pagamento</span>',
+    atrasado: '<span class="tag red">Pagamento atrasado</span>',
+    pago: '<span class="tag teal">Pago</span>'
+  }
+  let filtroLotes = 'todos'
+  // Pago com valor menor que o total do lote: mostra quanto faltou (possível glosa).
+  function tagSituacaoLote(l, sit, total) {
+    if (sit === 'pago' && l.valorRecebido !== null && l.valorRecebido !== undefined) {
+      const falta = Math.round((total - l.valorRecebido) * 100) / 100
+      if (falta > 0) return '<span class="tag amber">Pago · faltou ' + Fmt.money(falta) + '</span>'
+    }
+    return SITUACOES_LOTE[sit]
+  }
+
   function viewLotes() {
-    const lotes = Repo.lotes()
+    const todos = Repo.lotes()
+    let aReceber = 0
+    let atrasados = 0
+    todos.forEach(function (l) {
+      const sit = Repo.loteSituacao(l)
+      if (sit === 'enviado' || sit === 'atrasado') aReceber += Repo.loteSummary(l).totalValue
+      if (sit === 'atrasado') atrasados++
+    })
+    const lotes = todos.filter(function (l) {
+      const sit = Repo.loteSituacao(l)
+      return filtroLotes === 'todos' || sit === filtroLotes || (filtroLotes === 'a-receber' && (sit === 'enviado' || sit === 'atrasado'))
+    })
     const rows = lotes.map(function (l) {
       const op = Repo.operator(l.operatorId)
       const sum = Repo.loteSummary(l)
-      const first = Repo.loteGuides(l.id)[0]
+      const sit = Repo.loteSituacao(l)
       return '<tr><td class="mono nowrap"><a href="#lote/' + l.id + '">' + esc(l.number) + '</a></td>' +
         '<td>' + esc(op ? op.name : '—') + '</td>' +
-        '<td>' + (first ? guideTypeLabel(first.guideType) : '—') + '</td>' +
         '<td class="num">' + sum.guideCount + '</td>' +
         '<td class="num">' + Fmt.money(sum.totalValue) + '</td>' +
-        '<td class="nowrap">' + esc(localDateTime(l.createdAt)) + '</td>' +
-        '<td>' + (l.status === 'enviado' ? '<span class="tag teal">Enviado</span>' : '<span class="tag">Gerado</span>') + '</td>' +
+        '<td class="nowrap">' + (l.envioData ? Fmt.date(l.envioData) : '—') + '</td>' +
+        '<td class="nowrap">' + (l.previsaoPagamento ? Fmt.date(l.previsaoPagamento) : '—') + '</td>' +
+        '<td class="mono">' + (l.notaFiscal ? esc(l.notaFiscal) : '—') + '</td>' +
+        '<td>' + tagSituacaoLote(l, sit, sum.totalValue) + '</td>' +
         '<td class="row-actions"><button class="link-btn" data-xml="' + l.id + '">Baixar XML</button>' +
         '<button class="link-btn" data-excel="' + l.id + '">Excel</button>' +
         '<a class="link-btn" href="#lote/' + l.id + '">Abrir</a></td></tr>'
     }).join('')
     app.innerHTML =
-      '<div class="page-head"><div><h1>Lotes XML</h1><p class="sub">Para gerar um lote, marque as guias pendentes em Guias.</p></div>' +
+      '<div class="page-head"><div><h1>Lotes XML</h1><p class="sub">Para gerar um lote, marque as guias pendentes em Guias. Abra o lote para anotar envio, previsão de pagamento e nota fiscal.</p></div>' +
       '<div class="actions"><a class="btn solid" href="#guias">Selecionar guias</a></div></div>' +
+      (todos.length ? '<div class="resumo-lotes"><div><span>A receber</span><strong>' + Fmt.money(aReceber) + '</strong></div>' +
+        '<div' + (atrasados ? ' class="alerta"' : '') + '><span>Pagamento atrasado</span><strong>' + atrasados + ' lote(s)</strong></div></div>' : '') +
+      (todos.length ? '<div class="filters"><label class="field">Situação<select id="f-sit">' +
+        options([{ value: 'todos', label: 'Todos' }, { value: 'gerado', label: 'Gerados (não enviados)' }, { value: 'a-receber', label: 'A receber' },
+          { value: 'atrasado', label: 'Pagamento atrasado' }, { value: 'pago', label: 'Pagos' }], filtroLotes) + '</select></label></div>' : '') +
       '<div class="table-wrap">' +
       (lotes.length
-        ? '<table class="list"><thead><tr><th>Lote</th><th>Convênio</th><th>Tipo</th><th class="num">Guias</th><th class="num">Total</th><th>Gerado em</th><th>Situação</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
-        : '<p class="empty">Nenhum lote gerado ainda.</p>') + '</div>'
+        ? '<table class="list"><thead><tr><th>Lote</th><th>Convênio</th><th class="num">Guias</th><th class="num">Total</th><th>Enviado em</th><th>Previsão de pagamento</th><th>Nota fiscal</th><th>Situação</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : '<p class="empty">' + (todos.length ? 'Nenhum lote nesta situação.' : 'Nenhum lote gerado ainda.') + '</p>') + '</div>'
+    if ($('#f-sit')) $('#f-sit').addEventListener('change', function (e) { filtroLotes = e.target.value; viewLotes() })
     $$('[data-xml]').forEach(function (b) {
       b.addEventListener('click', function () { downloadLote(Repo.lote(Number(b.dataset.xml))) })
     })
@@ -1652,6 +1686,51 @@
       console.error(err)
       toast('Não foi possível gerar a planilha. Tente de novo.', true)
     }
+  }
+
+  function controleLoteHtml(lote, sum) {
+    const v = function (k) { return esc(lote[k] || '') }
+    return '<div class="card controle-lote"><div class="item-head"><h2>Controle do lote</h2>' + tagSituacaoLote(lote, Repo.loteSituacao(lote), sum.totalValue) + '</div>' +
+      '<form id="controle" class="grid" style="margin-top:12px" novalidate>' +
+      '<label class="field c3">Data de envio<input type="date" id="c-envio" value="' + v('envioData') + '"></label>' +
+      '<label class="field c3">Protocolo<input id="c-protocolo" maxlength="40" value="' + v('protocolo') + '"></label>' +
+      '<label class="field c3">Previsão de pagamento<input type="date" id="c-previsao" value="' + v('previsaoPagamento') + '"></label>' +
+      '<label class="field c3">Nº da nota fiscal<input id="c-nf" maxlength="30" value="' + v('notaFiscal') + '"></label>' +
+      '<label class="field c3">Recebido em<input type="date" id="c-recebido" value="' + v('recebidoEm') + '"></label>' +
+      '<label class="field c3">Valor recebido (R$)<input id="c-valor" inputmode="decimal" value="' + (lote.valorRecebido === null || lote.valorRecebido === undefined ? '' : Fmt.moneyInput(lote.valorRecebido) || '0,00') + '">' +
+      '<span class="hint" id="c-dif"></span></label>' +
+      '<label class="field c6">Observação<input id="c-obs" maxlength="200" value="' + v('obsControle') + '"></label>' +
+      '<div class="c12 form-actions" style="margin-top:4px"><button class="btn solid" type="submit">Salvar controle</button></div>' +
+      '</form></div>'
+  }
+
+  function ligarControleLote(lote, sum) {
+    function diferenca() {
+      const t = $('#c-valor').value.trim()
+      const n = Fmt.parseMoney(t)
+      const dif = $('#c-dif')
+      dif.className = 'hint'
+      if (!t || !Number.isFinite(n)) { dif.textContent = 'Total do lote: ' + Fmt.money(sum.totalValue); return }
+      const falta = Math.round((sum.totalValue - n) * 100) / 100
+      if (falta > 0) { dif.textContent = 'Faltam ' + Fmt.money(falta) + ' do total (' + Fmt.money(sum.totalValue) + '): possível glosa.'; dif.className = 'hint aviso' }
+      else if (falta < 0) dif.textContent = 'Recebido ' + Fmt.money(-falta) + ' a mais que o total.'
+      else dif.textContent = 'Recebido o valor total do lote.'
+    }
+    $('#c-valor').addEventListener('input', diferenca)
+    diferenca()
+    $('#controle').addEventListener('submit', function (e) {
+      e.preventDefault()
+      const t = $('#c-valor').value.trim()
+      const valor = t ? Fmt.parseMoney(t) : null
+      if (t && !Number.isFinite(valor)) { toast('Valor recebido inválido.'); return }
+      if ($('#c-recebido').value && !$('#c-envio').value) { toast('Informe também a data de envio.'); return }
+      Repo.saveLoteControle(lote.id, {
+        envioData: $('#c-envio').value, protocolo: $('#c-protocolo').value, previsaoPagamento: $('#c-previsao').value,
+        notaFiscal: $('#c-nf').value, recebidoEm: $('#c-recebido').value, valorRecebido: valor, obsControle: $('#c-obs').value
+      })
+      toast('Controle do lote salvo.')
+      viewLote(lote.id)
+    })
   }
 
   function downloadLote(lote) {
@@ -1680,6 +1759,7 @@
       '<button class="btn" id="status">' + (lote.status === 'enviado' ? 'Marcar como não enviado' : 'Marcar como enviado') + '</button>' +
       '<button class="btn danger" id="del">Excluir lote</button></div></div>' +
       (changed ? '<div class="alert warn">Os dados do prestador ou do convênio mudaram depois que este lote foi gerado, então o XML de agora tem outro hash. Se o lote já foi enviado, confira antes de reenviar.</div>' : '') +
+      controleLoteHtml(lote, sum) +
       '<div class="card"><h2>Arquivo</h2><p class="mono" style="margin-top:6px;word-break:break-all">' + esc(r.fileName) + '</p>' +
       '<p class="muted" style="margin-top:4px">Padrão TISS ' + esc(op.tissVersion) + ' · hash ' + '<span class="mono">' + esc(r.hash) + '</span></p>' +
       '<details style="margin-top:10px"><summary>Ver conteúdo do XML</summary><pre class="xml">' + esc(r.xml) + '</pre></details></div>' +
@@ -1698,6 +1778,7 @@
       Repo.setLoteStatus(id, lote.status === 'enviado' ? 'gerado' : 'enviado')
       viewLote(id)
     })
+    ligarControleLote(lote, sum)
     $('#del').addEventListener('click', function () {
       if (!confirm('Excluir o lote ' + lote.number + '? As guias voltam a ficar pendentes. O número do lote não será reutilizado.')) return
       Repo.deleteLote(id)

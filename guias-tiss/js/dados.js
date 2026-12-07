@@ -1116,8 +1116,26 @@ const Repo = {
     })
   },
   setLoteStatus: function (id, status) {
-    Repo.lote(id).status = status
+    const l = Repo.lote(id)
+    l.status = status
+    if (status === 'enviado' && !l.envioData) l.envioData = Fmt.today()
+    if (status === 'gerado') l.envioData = ''
     Db.save()
+  },
+  // Controle do lote: envio, protocolo, previsão de pagamento, nota fiscal e recebimento.
+  saveLoteControle: function (id, d) {
+    const l = Repo.lote(id)
+    ;['envioData', 'protocolo', 'previsaoPagamento', 'notaFiscal', 'recebidoEm', 'obsControle'].forEach(function (k) { l[k] = String(d[k] || '').trim() })
+    l.valorRecebido = d.valorRecebido === null || d.valorRecebido === '' || d.valorRecebido === undefined ? null : Number(d.valorRecebido)
+    l.status = l.envioData || l.recebidoEm ? 'enviado' : 'gerado'
+    Db.save()
+  },
+  // Situação do lote para o controle: gerado, enviado, atrasado (passou da previsão sem receber) ou pago.
+  loteSituacao: function (l) {
+    if (l.recebidoEm) return 'pago'
+    if (l.status !== 'enviado' && !l.envioData) return 'gerado'
+    if (l.previsaoPagamento && l.previsaoPagamento < Fmt.today()) return 'atrasado'
+    return 'enviado'
   },
   // ----- Modelos de guia
   modelos: function () {
