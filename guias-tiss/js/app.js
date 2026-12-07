@@ -397,7 +397,9 @@
       '<div class="actions"><a class="btn solid" href="#guia/nova/consulta">Nova guia de consulta</a>' +
       '<a class="btn" href="#guia/nova/sadt">Nova guia SP/SADT</a>' +
       '<a class="btn" href="#guia/nova/honorarios">Nova guia de honorários</a>' +
-      '<a class="btn" href="#modelos">Modelos' + (Repo.modelos().length ? ' (' + Repo.modelos().length + ')' : '') + '</a></div></div>' +
+      '<a class="btn" href="#modelos">Modelos' + (Repo.modelos().length ? ' (' + Repo.modelos().length + ')' : '') + '</a>' +
+      (guides.length ? '<button class="btn" id="excel-guias" title="Planilha com as guias que estão na lista (com os filtros escolhidos)">Exportar para Excel</button>' : '') +
+      '</div></div>' +
       firstSteps() +
       '<div class="filters">' +
       '<label class="field" style="flex:2 1 280px">Buscar<input id="f-query" type="search" placeholder="Nº da guia, beneficiário, CPF, carteirinha ou código…" value="' + esc(guideFilter.query) + '"></label>' +
@@ -437,6 +439,17 @@
     })
     if ($('#search-all')) {
       $('#search-all').addEventListener('click', function () { guideFilter.status = 'all'; viewGuides() })
+    }
+    if ($('#excel-guias')) {
+      $('#excel-guias').addEventListener('click', function () {
+        try {
+          Espelho.guias(guides)
+          toast('Planilha com ' + guides.length + ' guia(s) baixada.')
+        } catch (err) {
+          console.error(err)
+          toast('Não foi possível gerar a planilha. Tente de novo.', true)
+        }
+      })
     }
     if ($('#f-doctor')) $('#f-doctor').addEventListener('change', function (e) { guideFilter.doctorId = e.target.value; viewGuides() })
     $('#f-operator').addEventListener('change', function (e) { guideFilter.operatorId = e.target.value; viewGuides() })
@@ -1640,6 +1653,7 @@
         '<td class="mono">' + (l.notaFiscal ? esc(l.notaFiscal) : '—') + '</td>' +
         '<td>' + tagSituacaoLote(l, sit, sum.totalValue) + '</td>' +
         '<td class="row-actions"><button class="link-btn" data-xml="' + l.id + '">Baixar XML</button>' +
+        '<button class="link-btn" data-excel="' + l.id + '">Excel</button>' +
         '<a class="link-btn" href="#lote/' + l.id + '">Abrir</a></td></tr>'
     }).join('')
     app.innerHTML =
@@ -1658,6 +1672,20 @@
     $$('[data-xml]').forEach(function (b) {
       b.addEventListener('click', function () { downloadLote(Repo.lote(Number(b.dataset.xml))) })
     })
+    $$('[data-excel]').forEach(function (b) {
+      b.addEventListener('click', function () { exportarLoteExcel(Repo.lote(Number(b.dataset.excel))) })
+    })
+  }
+
+  // Planilha de conferência (espelho) do lote: js/planilha.js.
+  function exportarLoteExcel(lote) {
+    try {
+      Espelho.lote(lote)
+      toast('Planilha do lote ' + lote.number + ' baixada.')
+    } catch (err) {
+      console.error(err)
+      toast('Não foi possível gerar a planilha. Tente de novo.', true)
+    }
   }
 
   function controleLoteHtml(lote, sum) {
@@ -1727,6 +1755,7 @@
       '<div class="page-head"><div><h1>Lote ' + esc(lote.number) + '</h1><p class="sub">' + esc(op.name) + ' · ' +
       sum.guideCount + ' guia(s) · ' + Fmt.money(sum.totalValue) + ' · gerado em ' + esc(localDateTime(lote.createdAt)) + '</p></div>' +
       '<div class="actions"><button class="btn solid" id="dl">Baixar XML</button>' +
+      '<button class="btn" id="excel" title="Planilha para conferir a digitação de todas as guias do lote">Exportar para Excel</button>' +
       '<button class="btn" id="status">' + (lote.status === 'enviado' ? 'Marcar como não enviado' : 'Marcar como enviado') + '</button>' +
       '<button class="btn danger" id="del">Excluir lote</button></div></div>' +
       (changed ? '<div class="alert warn">Os dados do prestador ou do convênio mudaram depois que este lote foi gerado, então o XML de agora tem outro hash. Se o lote já foi enviado, confira antes de reenviar.</div>' : '') +
@@ -1744,6 +1773,7 @@
       }).join('') + '</tbody></table></div></div>'
 
     $('#dl').addEventListener('click', function () { downloadLote(lote) })
+    $('#excel').addEventListener('click', function () { exportarLoteExcel(lote) })
     $('#status').addEventListener('click', function () {
       Repo.setLoteStatus(id, lote.status === 'enviado' ? 'gerado' : 'enviado')
       viewLote(id)
