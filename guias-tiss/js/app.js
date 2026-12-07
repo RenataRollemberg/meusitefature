@@ -901,8 +901,10 @@
 
     const benef =
       '<div class="form-section">Beneficiário</div><div class="grid">' +
-      '<label class="field c4">Buscar<input id="g-psearch" placeholder="Nome ou CPF…"></label>' +
-      '<label class="field c8">Beneficiário <span class="req">*</span><select id="g-patient"></select></label>' +
+      '<div class="field c8 tuss busca-benef"><label for="g-psearch">Beneficiário <span class="req">*</span></label>' +
+      '<input id="g-psearch" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="g-presults" placeholder="Comece a digitar o nome, CPF ou carteirinha…" value="' + esc((Repo.patient(g.patientId) || {}).name || '') + '">' +
+      '<div class="tuss-results" id="g-presults" role="listbox" hidden></div>' +
+      '<select id="g-patient" hidden aria-hidden="true" tabindex="-1"></select><span class="hint" id="g-psel"></span></div>' +
       '<div class="c12" id="quick-patient"><button type="button" class="link-btn" id="qp-open">+ Cadastrar novo beneficiário aqui</button></div>' +
       '<label class="field c6">Número da carteirinha <span class="req">*</span><input class="code" id="g-card" maxlength="20" value="' + esc(g.cardNumber) + '"><span class="hint" id="card-hint"></span></label>' +
       '<label class="check c6"><input type="checkbox" id="g-newborn"' + (g.newborn ? ' checked' : '') + '>Atendimento a recém-nascido (RN)</label>' +
@@ -1025,34 +1027,88 @@
       '<button class="btn" type="submit" data-modelo="1" title="Guarda esta guia (sem número, datas e senha) para usar de novo">Salvar como modelo</button>' +
       '<a class="btn danger" href="#guias">Cancelar</a></div></form>'
 
-    // --- beneficiário: busca, seleção e cadastro rápido
+    // --- beneficiário: digita e aparecem os cadastrados (nome, CPF ou carteirinha); se não houver, botão para cadastrar.
+    // O <select id="g-patient"> fica escondido e guarda o escolhido (o resto da tela lê dele).
     function fillPatients(query, selected) {
-      const q = Fmt.normalize(query || '')
-      const list = patients.filter(function (p) {
-        return !q || Fmt.normalize(p.name).includes(q) || p.cpf.includes(q) || p.id === selected
-      })
-      $('#g-patient').innerHTML = options(list.map(function (p) {
-        return { value: p.id, label: p.name + (p.cpf ? ' — ' + p.cpf : '') }
-      }), selected || '', 'Selecione…')
+      $('#g-patient').innerHTML = options(patients.map(function (p) { return { value: p.id, label: p.name } }), selected || '', 'Selecione…')
+      atualizarSelecionado()
+    }
+    function atualizarSelecionado() {
+      const p = Repo.patient(Number($('#g-patient').value) || null)
+      const t = $('#g-psearch').value.trim()
+      const h = $('#g-psel')
+      h.className = 'hint'
+      if (p) h.textContent = '✓ ' + p.name + (p.cpf ? ' · CPF ' + p.cpf : '') + (p.insuranceCardNumber ? ' · carteirinha ' + p.insuranceCardNumber : '')
+      else if (t) { h.textContent = 'Escolha um nome da lista ou cadastre o beneficiário.'; h.className = 'hint aviso' }
+      else h.textContent = ''
+    }
+    const caixaBenef = $('#g-presults')
+    function fecharLista() { caixaBenef.hidden = true; $('#g-psearch').setAttribute('aria-expanded', 'false') }
+    function buscarBenef(texto) {
+      const q = Fmt.normalize(texto)
+      const dig = texto.replace(/\D/g, '')
+      return patients.filter(function (p) {
+        return Fmt.normalize(p.name).includes(q) || (dig.length >= 3 && (String(p.cpf || '').replace(/\D/g, '').includes(dig) ||
+          String(p.insuranceCardNumber || '').replace(/\D/g, '').includes(dig)))
+      }).slice(0, 30)
+    }
+    function mostrarLista() {
+      const t = $('#g-psearch').value.trim()
+      if (!t) { fecharLista(); return }
+      const achados = buscarBenef(t)
+      caixaBenef.innerHTML = achados.map(function (p) {
+        return '<button type="button" role="option" data-pid="' + p.id + '"><span>' + esc(p.name) + '</span>' +
+          '<span class="hint" style="margin-left:auto">' + esc([p.cpf ? 'CPF ' + p.cpf : '', p.insuranceCardNumber ? 'cart. ' + p.insuranceCardNumber : ''].filter(Boolean).join(' · ')) + '</span></button>'
+      }).join('') +
+        (achados.length ? '' : '<p class="busca-vazia">Nenhum beneficiário com “' + esc(t) + '”.</p>') +
+        '<button type="button" class="busca-cadastrar" data-novo="1">+ Cadastrar ' + (achados.length ? 'outro beneficiário' : '“' + esc(t) + '”') + '</button>'
+      caixaBenef.hidden = false
+      $('#g-psearch').setAttribute('aria-expanded', 'true')
+    }
+    function escolherBenef(id) {
+      const p = Repo.patient(id)
+      $('#g-patient').value = String(id)
+      $('#g-psearch').value = p ? p.name : ''
+      fecharLista()
+      atualizarSelecionado()
+      onPatientChosen(id)
+      $('#g-card').focus()
     }
     fillPatients('', g.patientId)
-    $('#g-psearch').addEventListener('input', function (e) {
-      fillPatients(e.target.value, Number($('#g-patient').value) || null)
-      const btn = $('#qp-open')
-      if (btn) {
-        const t = e.target.value.trim()
-        const none = t && $('#g-patient').options.length <= 1
-        btn.innerHTML = none
-          ? '<span class="pending-diamond" aria-hidden="true"></span>Não encontrado — cadastrar “' + esc(t) + '”'
-          : '+ Cadastrar novo beneficiário aqui'
-        btn.classList.toggle('pending', !!none)
+    $('#g-psearch').addEventListener('input', function () {
+      const sel = Repo.patient(Number($('#g-patient').value) || null)
+      if (sel && $('#g-psearch').value.trim() !== sel.name) {
+        $('#g-patient').value = ''
+        // A carteirinha que veio do beneficiário anterior não serve para o próximo.
+        if ($('#g-card').value.trim() === String(sel.insuranceCardNumber || '')) { $('#g-card').value = ''; updateCardHint() }
       }
-      // Se a busca deixou um único beneficiário, ele já fica escolhido.
-      const opts = $('#g-patient').options
-      if (opts.length === 2 && !$('#g-patient').value) {
-        $('#g-patient').value = opts[1].value
-        onPatientChosen(Number(opts[1].value))
-      }
+      mostrarLista()
+      atualizarSelecionado()
+    })
+    $('#g-psearch').addEventListener('focus', function () { if (!$('#g-patient').value && $('#g-psearch').value.trim()) mostrarLista() })
+    $('#g-psearch').addEventListener('keydown', function (e) {
+      const botoes = $$('button', caixaBenef)
+      if (e.key === 'ArrowDown' && !caixaBenef.hidden && botoes.length) { e.preventDefault(); botoes[0].focus() }
+      else if (e.key === 'Enter') {
+        e.preventDefault()
+        if (!caixaBenef.hidden && botoes.length) botoes[0].click()
+      } else if (e.key === 'Escape') fecharLista()
+    })
+    caixaBenef.addEventListener('keydown', function (e) {
+      const botoes = $$('button', caixaBenef)
+      const i = botoes.indexOf(document.activeElement)
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (botoes[i + 1]) botoes[i + 1].focus() }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? botoes[i - 1] : $('#g-psearch')).focus() }
+      else if (e.key === 'Escape') { fecharLista(); $('#g-psearch').focus() }
+    })
+    caixaBenef.addEventListener('click', function (e) {
+      const b = e.target.closest('button')
+      if (!b) return
+      if (b.dataset.novo) { fecharLista(); $('#qp-open') ? $('#qp-open').click() : null; return }
+      escolherBenef(Number(b.dataset.pid))
+    })
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.busca-benef')) fecharLista()
     })
 
     // A carteirinha vem do cadastro do beneficiário (vinculada). Numa guia nova, o convênio também.
@@ -1151,8 +1207,9 @@
           })
           patients.push(p)
           patients.sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR') })
-          $('#g-psearch').value = ''
           fillPatients('', p.id)
+          $('#g-psearch').value = p.name
+          atualizarSelecionado()
           $('#quick-patient').innerHTML = '<span class="hint">Beneficiário cadastrado e selecionado.</span>'
           updateCardHint()
         } catch (err) { toast(err.message, true) }
