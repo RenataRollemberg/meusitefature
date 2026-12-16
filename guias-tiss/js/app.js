@@ -477,6 +477,9 @@
         Fmt.money(total) + '</span><button class="btn teal small" id="make-lote">Gerar lote XML</button></div>'
       $('#make-lote').addEventListener('click', function (e) {
         const ids = selectedIds()
+        try { Repo.createLote(ids, { soConferir: true }) } catch (err) { return showError($('#msg'), err) }
+        const avisos = Repo.avisosLote(ids)
+        if (avisos.length && !confirm('Confira antes de gerar o lote:\n\n• ' + avisos.join('\n• ') + '\n\nDeseja continuar?')) return
         if (!window.Nuvem) {
           try {
             const lote = Repo.createLote(ids)

@@ -1046,6 +1046,18 @@ const Repo = {
     if (semNome) errors.unshift('Informe o nome do profissional em Prestador.')
     return errors
   },
+  // Avisos que não impedem o lote (a pessoa decide se continua): guia com valor zero e contratado sem CNES.
+  avisosLote: function (guideIds) {
+    const avisos = []
+    const guias = guideIds.map(function (id) { return Repo.guide(id) })
+    const zeradas = guias.filter(function (g) { return !(Calc.guideTotal(g) > 0) })
+    if (zeradas.length) {
+      avisos.push('Guia com valor R$ 0,00: ' + zeradas.map(function (g) { return g.providerGuideNumber }).join(', ') + '.')
+    }
+    const cnes = String(Repo.settingsOf(guias[0]).cnes || '').replace(/\D/g, '')
+    if (!cnes || cnes === '9999999') avisos.push('O CNES não foi informado em Prestador e vai sair como 9999999.')
+    return avisos
+  },
   // opcoes.soConferir: só valida (antes de reservar na nuvem); opcoes.reserva: { id, number } reservados
   // na nuvem (js/nuvem.js), para dois computadores nunca gerarem o mesmo lote nem a mesma guia em dois lotes.
   createLote: function (guideIds, opcoes) {
