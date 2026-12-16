@@ -2372,6 +2372,12 @@
       '<div class="form-actions"><button class="btn solid" id="export">Baixar backup</button>' +
       '<label class="btn" for="import-file">Restaurar backup…</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>' +
       '<div id="msg"></div></div>' +
+      '<div class="card"><h2>Importar guias de um XML</h2><p class="muted" style="margin-top:6px">' +
+      'Tem o arquivo XML de um lote (ENVIO_LOTE_GUIAS) mas perdeu as guias? Importe o XML e as guias de consulta voltam como <strong>pendentes</strong>, prontas para conferir e gerar um novo lote. ' +
+      'O XML não guarda o nome do beneficiário, então ele entra como “Paciente + carteirinha” para você completar depois. Esta importação <strong>soma</strong> à sua conta, não apaga nada.</p>' +
+      '<div class="form-actions"><label class="btn solid" for="import-xml-file">Escolher XML…</label>' +
+      '<input type="file" id="import-xml-file" accept=".xml,text/xml,application/xml" hidden></div>' +
+      '<div id="import-xml-msg"></div></div>' +
       (window.Nuvem ? '<div class="card"><h2>Guias que sumiram</h2><p class="muted" style="margin-top:6px">' +
         'Antes de 02/12/2026, quando duas pessoas salvavam ao mesmo tempo, uma guia podia se perder na nuvem. ' +
         'Se ela foi digitada <strong>neste computador</strong>, a cópia antiga pode ainda estar guardada aqui. Faça a busca em cada computador da clínica.</p>' +
@@ -2400,6 +2406,23 @@
         } catch (err) { showError($('#msg'), err) }
       }
       reader.readAsText(file)
+    })
+    $('#import-xml-file').addEventListener('change', function (e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = function () {
+        try {
+          const r = window.ImportarXml.importar(String(reader.result))
+          const partes = [r.criadas + (r.criadas === 1 ? ' guia importada' : ' guias importadas')]
+          if (r.repetidas) partes.push(r.repetidas + ' já existiam (puladas)')
+          if (r.pacientes) partes.push(r.pacientes + (r.pacientes === 1 ? ' beneficiário criado' : ' beneficiários criados'))
+          toast('Pronto! ' + partes.join(', ') + '. Confira os nomes dos beneficiários.')
+          go('#guias')
+        } catch (err) { showError($('#import-xml-msg'), err) }
+      }
+      reader.readAsText(file, 'ISO-8859-1')
+      e.target.value = ''
     })
     $('#reset').addEventListener('click', function () {
       if (prompt('Para apagar tudo, digite APAGAR') !== 'APAGAR') return
