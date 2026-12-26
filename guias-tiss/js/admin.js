@@ -217,6 +217,81 @@ function feriadosRJMarcado(c) {
     return c.origem === 'site' && !!criada && criada.getTime() > vistasEm()
   }
 
+  // ---------------------------------------------------------------------------
+  // Ajuda para quem criou a conta e não usou: depois de DIAS_SEM_USO dias sem nenhum cadastro,
+  // o painel mostra a etiqueta e um botão que abre o Gmail com o e-mail de ajuda pronto.
+  // ---------------------------------------------------------------------------
+  const DIAS_SEM_USO = 10
+  const LINK_MANUAL = 'https://guiaxmltiss.com.br/manual'
+
+  function diasDesde(valor) {
+    const d = paraData(valor)
+    return d ? Math.floor((Date.now() - d.getTime()) / 86400000) : 0
+  }
+
+  // Sem uso = o app nunca contou nada, ou contou tudo zero.
+  function semUso(c) {
+    const u = c.uso
+    if (!u) return true
+    return !(u.medicos || u.convenios || u.prestadores || u.guias)
+  }
+
+  function precisaAjuda(c) {
+    return c.status !== 'suspenso' && semUso(c) && diasDesde(c.criadoEm) >= DIAS_SEM_USO
+  }
+
+  function fimDoTeste(c) {
+    const fim = paraData(c.testeAte)
+    if (fim) return fim
+    const criada = paraData(c.criadoEm)
+    return criada ? new Date(criada.getTime() + DIAS_TESTE * 86400000) : null
+  }
+
+  function emailAjuda(c) {
+    const primeiroNome = String(c.nome || '').trim().split(/\s+/)[0] || ''
+    const nome = primeiroNome ? primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1).toLowerCase() : ''
+    const fim = fimDoTeste(c)
+    const assunto = 'Precisa de ajuda para começar no Guias TISS?'
+    const corpo = [
+      'Olá' + (nome ? ', ' + nome : '') + '! Tudo bem?',
+      '',
+      'Aqui é a Renata, da Remasol Fature. Vi que você criou sua conta no Guias TISS há ' + diasDesde(c.criadoEm) +
+        ' dias e ainda não começou os cadastros. Quero te ajudar a aproveitar o período grátis.',
+      '',
+      'Em poucos minutos dá para gerar a primeira guia:',
+      '1. Cadastre o prestador (a clínica ou o próprio médico) e o médico.',
+      '2. Cadastre o convênio, com o valor da consulta.',
+      '3. Cadastre o paciente (pode ser direto na guia).',
+      '4. Preencha a guia e, quando juntar as guias, gere o lote XML.',
+      '',
+      'Preparei um manual com o passo a passo e imagens:',
+      LINK_MANUAL,
+      '',
+      (fim && fim.getTime() > Date.now() ? 'Seu período grátis vai até ' + fim.toLocaleDateString('pt-BR') + '. ' : '') +
+        'Se preferir, responda este e-mail ou me chame no WhatsApp (21) 97666-3134 que eu faço o primeiro cadastro junto com você.',
+      '',
+      'Um abraço,',
+      'Renata — Remasol Fature',
+      'guiaxmltiss.com.br',
+      '',
+      'Se não quiser mais receber e-mails como este, é só responder "não quero receber".'
+    ].join('\n')
+    // Abre na conta de suporte, se ela estiver aberta no navegador (senão o Gmail usa a conta principal).
+    const remetente = 'remasolfaturetiss@gmail.com'
+    return 'https://mail.google.com/mail/?view=cm&fs=1' +
+      (remetente ? '&authuser=' + encodeURIComponent(remetente) : '') +
+      '&to=' + encodeURIComponent(c.email || c.id) +
+      '&su=' + encodeURIComponent(assunto) +
+      '&body=' + encodeURIComponent(corpo)
+  }
+
+  function ajudaHtml(c) {
+    if (!precisaAjuda(c)) return ''
+    return '<br><span class="tag amber" style="margin-top:6px">Sem uso há ' + diasDesde(c.criadoEm) + ' dias</span>' +
+      '<br><button type="button" class="btn small" data-ajuda="' + esc(c.id) + '" style="margin-top:6px">E-mail de ajuda</button>' +
+      (c.ajudaEmailEm ? '<br><span class="muted">aberto em ' + esc(dataTexto(c.ajudaEmailEm)) + '</span>' : '')
+  }
+
   function telaLista() {
     const ativos = clientes.filter(function (c) { return c.status === 'ativo' })
     const receita = ativos.reduce(function (s, c) { return s + Planos.cobranca(c).total }, 0)
@@ -248,7 +323,7 @@ function feriadosRJMarcado(c) {
             const plano = Planos.doCliente(c)
             const fat = Planos.faturistaAtivo(c)
             return '<tr><td><strong>' + esc(c.nome || '—') + '</strong>' + (contaNova(c) ? ' <span class="tag amber">Nova</span>' : '') + '<br><span class="mono muted">' + esc(c.id) + '</span>' +
-              '<br><button class="btn small" data-editar="' + esc(c.id) + '" style="margin-top:6px">Editar</button></td>' +
+              '<br><button class="btn small" data-editar="' + esc(c.id) + '" style="margin-top:6px">Editar</button>' + ajudaHtml(c) + '</td>' +
               '<td>' + (plano ? esc(plano.nome) + (plano.id === 'personalizado' || plano.id === 'sobmedida' ? '<br><span class="muted">' + esc(Planos.limitesTexto(plano)) + '</span>' : '') : '<span class="muted">—</span>') + usoTexto(c) +
                 (c.planoSolicitado && c.plano !== 'sobmedida' ? '<br><span class="muted">pediu: ' + esc(Planos.limitesTexto(c.planoSolicitado)) + '</span>' : '') + '</td>' +
               '<td>' + (fat ? Planos.money(c.faturista.valor) + '<br><span class="muted">' + (c.faturista.incluiPlataforma ? 'inclui plataforma' : 'somado ao plano') + '</span>' +
@@ -270,6 +345,17 @@ function feriadosRJMarcado(c) {
       '<div id="p-res"></div>'
 
     $('#novo').addEventListener('click', function () { telaForm(null) })
+    $$('[data-ajuda]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const c = clientes.find(function (x) { return x.id === b.dataset.ajuda })
+        if (!c) return
+        window.open(emailAjuda(c), '_blank', 'noopener')
+        // Guarda a data para você saber que já mandou (o envio em si é você que confirma no Gmail).
+        comTempo(db.collection('clientes').doc(c.id).update({ ajudaEmailEm: firebase.firestore.FieldValue.serverTimestamp() }))
+          .then(function () { c.ajudaEmailEm = new Date(); telaLista() })
+          .catch(function (err) { toast(mensagemErro(err), true) })
+      })
+    })
     $$('[data-acessos]').forEach(function (b) {
       b.addEventListener('click', function () {
         const td = b.closest('td')

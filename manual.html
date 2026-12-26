@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manual do Guias TISS: primeiros passos, da primeira guia ao lote XML | Guias TISS</title>
+  <meta name="description" content="Passo a passo com imagens para começar no Guias TISS: cadastre o prestador, o médico, o convênio e o beneficiário, preencha a guia e gere o lote XML.">
+  <link rel="canonical" href="https://guiaxmltiss.com.br/manual">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Manual do Guias TISS: primeiros passos">
+  <meta property="og:description" content="Passo a passo com imagens para começar no Guias TISS: cadastre o prestador, o médico, o convênio e o beneficiário, preencha a guia e gere o lote XML.">
+  <meta property="og:url" content="https://guiaxmltiss.com.br/manual">
+  <meta property="og:image" content="https://guiaxmltiss.com.br/assets/guias-tiss-compartilhar.jpg?v=2">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "HowTo", "name": "Primeiros passos no Guias TISS", "description": "Como cadastrar prestador, médico, convênio e beneficiário, preencher a guia e gerar o lote XML no Guias TISS.", "inLanguage": "pt-BR", "step": [{"@type": "HowToStep", "name": "Cadastre o prestador", "url": "https://guiaxmltiss.com.br/manual#prestador"}, {"@type": "HowToStep", "name": "Cadastre o médico", "url": "https://guiaxmltiss.com.br/manual#medico"}, {"@type": "HowToStep", "name": "Cadastre o convênio e a tabela de valores", "url": "https://guiaxmltiss.com.br/manual#convenio"}, {"@type": "HowToStep", "name": "Cadastre o beneficiário", "url": "https://guiaxmltiss.com.br/manual#beneficiario"}, {"@type": "HowToStep", "name": "Preencha a guia", "url": "https://guiaxmltiss.com.br/manual#guia"}, {"@type": "HowToStep", "name": "Gere o lote XML", "url": "https://guiaxmltiss.com.br/manual#lote"}]}</script>
+</head>
+<body>
+  <header class="topo">
+    <div class="container topo__linha">
+      <a href="index.html" class="marca">
+        <img src="assets/logo.svg" alt="" width="36" height="36">
+        <span>Remasol <strong>Fature</strong></span>
+      </a>
+      <nav class="menu menu--simples">
+        <a href="conteudos.html">Conteúdos</a>
+        <a href="guias-tiss/entrar.html" class="botao botao--pequeno">Entrar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container pagina-texto artigo manual">
+    <p class="artigo__trilha"><a href="conteudos.html">Conteúdos</a> · Manual do Guias TISS</p>
+    <h1>Manual do Guias TISS: primeiros passos</h1>
+    <p class="artigo__data">Atualizado em dezembro de 2026 · Remasol Fature</p>
+    <div class="termos__resumo artigo__resumo"><h2>Resumo</h2><p>Você cadastra uma vez quem atende (prestador e médico), com quem trabalha (convênio e valores) e quem foi atendido (beneficiário). Depois disso, cada guia leva poucos minutos: você escolhe nas listas, confere e salva. No fim do período, junta as guias em um lote XML para enviar ao convênio.</p></div>
+
+    <nav class="manual__indice" aria-label="Passos do manual">
+      <a href="#prestador">1. Prestador</a>
+      <a href="#medico">2. Médico</a>
+      <a href="#convenio">3. Convênio</a>
+      <a href="#beneficiario">4. Beneficiário</a>
+      <a href="#guia">5. Guia</a>
+      <a href="#lote">6. Lote XML</a>
+    </nav>
+    <p>Os nomes e números das imagens são fictícios, só de exemplo.</p>
+
+    <h2 id="prestador">1. Cadastre o prestador (contratado)</h2>
+    <p>O <strong>contratado</strong> é quem recebe o pagamento do convênio. Na primeira vez que você entra, o sistema já abre esta tela.</p>
+    <ul>
+      <li><strong>Tipo:</strong> escolha <strong>CPF</strong> se o médico fatura no próprio nome, ou <strong>CNPJ</strong> se é uma clínica.</li>
+      <li><strong>Nome e CNPJ</strong> da clínica (no tipo CPF, o nome pode ficar vazio: o sistema usa o nome do médico).</li>
+      <li><strong>CNES:</strong> preencha se tiver. Se ficar vazio, sai como 9999999 (sem CNES).</li>
+    </ul>
+    <figure class="manual__print"><a href="assets/manual-prestador.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-prestador.jpg" alt="Tela Novo contratado com tipo CNPJ, nome da clínica e CNPJ preenchidos" width="1200" height="393" loading="lazy"></a><figcaption>Menu <strong>Prestador</strong> → Novo contratado.</figcaption></figure>
+
+    <h2 id="medico">2. Cadastre o médico</h2>
+    <p>Em <strong>Prestador</strong>, clique em <strong>Novo médico</strong>. Esses são os dados de quem fez o atendimento e saem no campo "profissional executante" da guia.</p>
+    <ul>
+      <li><strong>Nome</strong>, <strong>conselho</strong> (CRM, CRP, CREFITO…), <strong>número no conselho</strong> e <strong>UF</strong>.</li>
+      <li><strong>CBO-S:</strong> a especialidade. Ele precisa bater com a especialidade cadastrada no convênio, senão pode dar glosa.</li>
+      <li><strong>CPF do médico.</strong></li>
+    </ul>
+    <figure class="manual__print"><a href="assets/manual-medico.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-medico.jpg" alt="Tela Novo médico com nome, conselho, número, UF, CBO-S e CPF" width="1200" height="466" loading="lazy"></a><figcaption>Prestador → <strong>Novo médico</strong>.</figcaption></figure>
+
+    <h2 id="convenio">3. Cadastre o convênio e a tabela de valores</h2>
+    <p>No menu <strong>Convênios</strong>, clique em novo convênio.</p>
+    <ul>
+      <li><strong>Nome do convênio</strong> e <strong>Registro ANS</strong> (6 dígitos, aparece na carteirinha do paciente).</li>
+      <li><strong>Como o convênio identifica este contratado:</strong> o seu código de prestador no convênio, ou o CNPJ, conforme o convênio pede.</li>
+      <li><strong>Tabela de valores:</strong> digite o código ou o nome do procedimento (por exemplo, consulta 10101012) e o valor que o convênio paga. Na guia, o valor já vem sozinho.</li>
+    </ul>
+    <figure class="manual__print"><a href="assets/manual-convenio.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-convenio.jpg" alt="Tela Novo convênio com nome, registro ANS, código do prestador e a consulta com valor na tabela" width="1200" height="806" loading="lazy"></a><figcaption>Convênios → novo convênio, com a consulta na tabela de valores.</figcaption></figure>
+    <p class="manual__dica"><strong>Dica:</strong> marque <strong>"Usar número de guia sequencial"</strong> se quiser que cada guia nova já venha com o próximo número.</p>
+
+    <h2 id="beneficiario">4. Cadastre o beneficiário (paciente)</h2>
+    <p>No menu <strong>Beneficiários</strong>, cadastre o nome, o convênio e o <strong>número da carteirinha</strong>, copiado exatamente como está no cartão. Você também pode cadastrar o paciente direto na guia, como mostra o próximo passo.</p>
+    <figure class="manual__print"><a href="assets/manual-beneficiario.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-beneficiario.jpg" alt="Tela Novo beneficiário com nome, nascimento, telefone, convênio e carteirinha" width="1200" height="582" loading="lazy"></a><figcaption>Beneficiários → novo beneficiário.</figcaption></figure>
+
+    <h2 id="guia">5. Preencha a guia</h2>
+    <p>No menu <strong>Guias</strong>, clique em <strong>Nova guia de consulta</strong> (ou SP/SADT para exames e procedimentos, ou honorários).</p>
+    <ol class="passos-artigo">
+      <li>Escolha o <strong>convênio</strong> e digite o <strong>número da guia</strong>.</li>
+      <li>No <strong>beneficiário</strong>, comece a digitar o nome, CPF ou carteirinha. O sistema completa o nome e mostra quem já está cadastrado. Aperte <strong>Enter</strong> para escolher. Se a pessoa ainda não existe, clique em <strong>+ Cadastrar</strong> ali mesmo.</li>
+      <li>A <strong>carteirinha</strong> vem do cadastro do paciente.</li>
+      <li>Confira a <strong>data do atendimento</strong> e o tipo de consulta.</li>
+      <li>Em <strong>Procedimento</strong>, escolha na tabela de valores do convênio. Código, descrição e valor vêm prontos.</li>
+      <li>Clique em <strong>Salvar e imprimir</strong> (ou só <strong>Salvar</strong>).</li>
+    </ol>
+    <figure class="manual__print"><a href="assets/manual-guia-busca.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-guia-busca.jpg" alt="Campo beneficiário completando o nome enquanto digita, com a lista de cadastrados" width="1200" height="662" loading="lazy"></a><figcaption>Digitando "Maria", o nome é completado e a lista mostra quem já está cadastrado.</figcaption></figure>
+    <figure class="manual__print"><a href="assets/manual-guia.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-guia.jpg" alt="Guia de consulta preenchida com convênio, beneficiário, carteirinha, data e procedimento com valor" width="1200" height="1215" loading="lazy"></a><figcaption>Guia pronta para salvar: o valor veio da tabela do convênio.</figcaption></figure>
+    <p class="manual__dica"><strong>Dica:</strong> atende sempre o mesmo procedimento? Use <strong>Salvar como modelo</strong>. Na próxima vez, a guia já vem preenchida e você só troca o paciente e a data.</p>
+
+    <h2 id="lote">6. Gere o lote XML</h2>
+    <p>Quando juntar as guias do período (do mesmo convênio):</p>
+    <ol class="passos-artigo">
+      <li>Em <strong>Guias</strong>, deixe o filtro em <strong>Pendentes (sem lote)</strong> e marque as guias.</li>
+      <li>Clique em <strong>Gerar lote XML</strong>. O sistema avisa se faltar algo, como o CNES.</li>
+      <li>Na tela do lote, clique em <strong>Baixar XML</strong> e envie o arquivo no portal do convênio.</li>
+      <li>Depois do envio, preencha o <strong>Controle do lote</strong>: data de envio, protocolo, previsão de pagamento e nota fiscal. Assim você acompanha o que já foi pago e o que está atrasado.</li>
+    </ol>
+    <figure class="manual__print"><a href="assets/manual-gerar-lote.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-gerar-lote.jpg" alt="Lista de guias com a guia marcada e o botão Gerar lote XML" width="1200" height="483" loading="lazy"></a><figcaption>Marque as guias e clique em <strong>Gerar lote XML</strong>.</figcaption></figure>
+    <figure class="manual__print"><a href="assets/manual-lote.jpg" target="_blank" rel="noopener" title="Abrir imagem grande"><img src="assets/manual-lote.jpg" alt="Tela do lote com os botões Baixar XML, Exportar para Excel e o controle do lote" width="1200" height="815" loading="lazy"></a><figcaption>Lote gerado: baixe o XML e registre o envio no controle.</figcaption></figure>
+    <p>Quer entender melhor o lote? Leia <a href="como-gerar-lote-xml-tiss.html">como gerar o lote XML TISS</a> e <a href="erro-xml-tiss.html">o que fazer quando o XML dá erro</a>.</p>
+
+    <aside class="cta-artigo">
+      <p class="cta-artigo__selo">Precisa de ajuda?</p>
+      <h2>A gente faz o primeiro cadastro com você</h2>
+      <p>Chame no WhatsApp ou mande um e-mail para remasolfaturetiss@gmail.com. Em poucos minutos sua primeira guia fica pronta.</p>
+      <div class="cta-artigo__botoes">
+        <a class="botao" href="#" data-whatsapp="Olá! Estou usando o Guias TISS e preciso de ajuda com o primeiro cadastro.">Falar no WhatsApp</a>
+        <a class="botao botao--contorno" href="guias-tiss/entrar.html">Entrar no sistema</a>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="rodape">
+    <div class="container rodape__linha">
+      <span>© <span id="ano"></span> Remasol Fature · Guias TISS</span>
+      <a href="conteudos.html">Conteúdos</a>
+      <a href="manual.html">Manual</a>
+      <a href="termos.html">Termos de uso</a>
+      <a href="privacidade.html">Política de privacidade</a>
+    </div>
+  </footer>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/main.js?v=3"></script>
+</body>
+</html>

@@ -408,3 +408,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--verde); bor
 .vitrine__legenda { text-align: center; padding: 8px 12px; font-size: .85rem; background: #fff; border-top: 1px solid var(--borda); }
 .vitrine__legenda a { color: var(--verde); font-weight: 600; text-decoration: none; }
 .vitrine__legenda a:hover { text-decoration: underline; }
+
+/* ---------- manual (manual.html) ---------- */
+.manual__indice { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 6px; }
+.manual__indice a { padding: 6px 12px; border: 1px solid var(--borda); border-radius: 999px; font-size: .88rem; font-weight: 600; color: var(--azul); text-decoration: none; background: var(--branco); }
+.manual__indice a:hover { border-color: var(--azul); }
+.manual h2[id] { scroll-margin-top: 90px; }
+.manual__print { margin: 18px 0 26px; }
+.manual__print img { display: block; width: 100%; height: auto; border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 6px 22px rgba(15, 35, 70, .08); }
+.manual__print figcaption { margin-top: 8px; font-size: .86rem; color: var(--texto-suave); }
+.manual__dica { padding: 12px 16px; border-left: 4px solid var(--verde); background: var(--verde-claro); border-radius: 0 8px 8px 0; }
