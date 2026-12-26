@@ -148,9 +148,12 @@ window.ImportarXml = (function () {
       const paciente = acharOuCriarPaciente(carteira, operadora)
 
       const numeroGuia = um(g, 'numeroGuiaPrestador')
+      // Já importada = mesma guia de verdade: mesmo número, mesma carteirinha e mesma data.
+      // (Há médicos que repetem a numeração todo mês; número igual sozinho não quer dizer guia igual.)
+      const dataAtend = um(g, 'dataAtendimento')
       const existe = Db.state.guides.find(function (x) {
-        return x.operatorId === operadora.id &&
-          x.providerGuideNumber === numeroGuia && x.contractorId === contratado.id
+        return x.operatorId === operadora.id && x.contractorId === contratado.id &&
+          x.providerGuideNumber === numeroGuia && x.cardNumber === carteira && x.serviceDate === dataAtend
       })
       if (existe) { repetidas++; continue }
 
