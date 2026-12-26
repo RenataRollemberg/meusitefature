@@ -1043,7 +1043,35 @@
       else h.textContent = ''
     }
     const caixaBenef = $('#g-presults')
-    function fecharLista() { caixaBenef.hidden = true; $('#g-psearch').setAttribute('aria-expanded', 'false') }
+    function fecharLista() {
+      caixaBenef.hidden = true
+      if ($('#g-psearch')) $('#g-psearch').setAttribute('aria-expanded', 'false')
+    }
+    // Completa o nome enquanto digita: o resto do primeiro nome cadastrado que começa com o que foi
+    // digitado aparece selecionado. Continuar digitando substitui; Enter ou Tab aceita.
+    // Devolve o beneficiário sugerido (ou null). Só completa quando a pessoa está acrescentando letras.
+    function completarNome(input, ev) {
+      const digitando = !ev || !ev.inputType || ev.inputType === 'insertText' || ev.inputType === 'insertCompositionText'
+      const fim = input.selectionStart
+      const t = input.value
+      if (!digitando || fim !== t.length || !t.trim() || /^[\d.\-\s/]+$/.test(t)) return null
+      const q = Fmt.normalize(t)
+      const p = patients.find(function (x) { return x.name.length > t.length && Fmt.normalize(x.name.slice(0, t.length)) === q })
+      if (!p) return null
+      input.value = p.name
+      input.setSelectionRange(t.length, p.name.length)
+      return p
+    }
+    function textoDigitado(input) {
+      return input.selectionEnd === input.value.length && input.selectionStart < input.selectionEnd
+        ? input.value.slice(0, input.selectionStart) : input.value
+    }
+    function benefPeloNome(nome) {
+      const q = Fmt.normalize(nome.trim())
+      const iguais = patients.filter(function (x) { return Fmt.normalize(x.name.trim()) === q })
+      return iguais.length === 1 ? iguais[0] : null
+    }
+    let sugerido = null
     function buscarBenef(texto) {
       const q = Fmt.normalize(texto)
       const dig = texto.replace(/\D/g, '')
@@ -1053,7 +1081,7 @@
       }).slice(0, 30)
     }
     function mostrarLista() {
-      const t = $('#g-psearch').value.trim()
+      const t = textoDigitado($('#g-psearch')).trim()
       if (!t) { fecharLista(); return }
       const achados = buscarBenef(t)
       caixaBenef.innerHTML = achados.map(function (p) {
@@ -1075,20 +1103,27 @@
       $('#g-card').focus()
     }
     fillPatients('', g.patientId)
-    $('#g-psearch').addEventListener('input', function () {
+    $('#g-psearch').addEventListener('input', function (ev) {
       const sel = Repo.patient(Number($('#g-patient').value) || null)
       if (sel && $('#g-psearch').value.trim() !== sel.name) {
         $('#g-patient').value = ''
         // A carteirinha que veio do beneficiário anterior não serve para o próximo.
         if ($('#g-card').value.trim() === String(sel.insuranceCardNumber || '')) { $('#g-card').value = ''; updateCardHint() }
       }
+      sugerido = completarNome($('#g-psearch'), ev)
       mostrarLista()
       atualizarSelecionado()
     })
     $('#g-psearch').addEventListener('focus', function () { if (!$('#g-patient').value && $('#g-psearch').value.trim()) mostrarLista() })
     $('#g-psearch').addEventListener('keydown', function (e) {
       const botoes = $$('button', caixaBenef)
-      if (e.key === 'ArrowDown' && !caixaBenef.hidden && botoes.length) { e.preventDefault(); botoes[0].focus() }
+      // Nome completado (ou digitado igual ao cadastro): Enter ou Tab escolhe essa pessoa.
+      const completo = sugerido && $('#g-psearch').value === sugerido.name ? sugerido : (!$('#g-patient').value && benefPeloNome($('#g-psearch').value))
+      if ((e.key === 'Enter' || e.key === 'Tab') && completo && !$('#g-patient').value) {
+        e.preventDefault()
+        sugerido = null
+        escolherBenef(completo.id)
+      } else if (e.key === 'ArrowDown' && !caixaBenef.hidden && botoes.length) { e.preventDefault(); botoes[0].focus() }
       else if (e.key === 'Enter') {
         e.preventDefault()
         if (!caixaBenef.hidden && botoes.length) botoes[0].click()
@@ -1107,7 +1142,9 @@
       if (b.dataset.novo) { fecharLista(); $('#qp-open') ? $('#qp-open').click() : null; return }
       escolherBenef(Number(b.dataset.pid))
     })
-    document.addEventListener('click', function (e) {
+    // Fecha a lista ao clicar fora. Ao sair da guia (outra tela), o ouvinte se desliga sozinho.
+    document.addEventListener('click', function foraDaBusca(e) {
+      if (!document.body.contains(caixaBenef)) { document.removeEventListener('click', foraDaBusca); return }
       if (!e.target.closest('.busca-benef')) fecharLista()
     })
 
@@ -1194,10 +1231,33 @@
         '<p class="c12 quick-pending-note"><span class="pending-diamond" aria-hidden="true"></span>Cadastro pendente: termine de digitar e clique em&nbsp;<strong>Cadastrar</strong></p>' +
         '<label class="field c6">Nome <span class="req">*</span><input id="qp-name" value="' + esc(isCpf ? '' : typed) + '"></label>' +
         '<label class="field c3">CPF<input id="qp-cpf" inputmode="numeric" value="' + esc(isCpf ? typed : '') + '"></label>' +
-        '<div class="c3" style="display:flex;align-items:flex-end"><button type="button" class="btn small btn-pending" id="qp-save"><span class="pending-diamond" aria-hidden="true"></span>Cadastrar</button></div></div>'
+        '<div class="c3" style="display:flex;align-items:flex-end"><button type="button" class="btn small btn-pending" id="qp-save"><span class="pending-diamond" aria-hidden="true"></span>Cadastrar</button></div>' +
+        '<p class="c12 hint aviso" id="qp-existe" hidden></p></div>'
       const nameInput = $('#qp-name')
       nameInput.focus()
       nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length)
+      // Enquanto digita, completa com quem já está cadastrado e avisa, para não cadastrar a mesma pessoa duas vezes.
+      let qpSugerido = null
+      function avisoExiste() {
+        const p = (qpSugerido && nameInput.value === qpSugerido.name) ? qpSugerido : benefPeloNome(nameInput.value)
+        const box = $('#qp-existe')
+        if (!p) { box.hidden = true; return }
+        box.innerHTML = esc(p.name) + ' já está cadastrado' + (p.cpf ? ' (CPF ' + esc(p.cpf) + ')' : '') +
+          '. <button type="button" class="link-btn" id="qp-usar">Usar este cadastro</button>'
+        box.hidden = false
+        $('#qp-usar').addEventListener('click', function () {
+          $('#quick-patient').innerHTML = '<span class="hint">Beneficiário já cadastrado selecionado.</span>'
+          escolherBenef(p.id)
+        })
+      }
+      nameInput.addEventListener('input', function (ev) { qpSugerido = completarNome(nameInput, ev); avisoExiste() })
+      nameInput.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === 'Tab') && nameInput.selectionStart < nameInput.selectionEnd && nameInput.selectionEnd === nameInput.value.length) {
+          if (e.key === 'Enter') e.preventDefault()
+          nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length)
+        }
+      })
+      avisoExiste()
       $('#qp-save').addEventListener('click', function () {
         try {
           const opId = Number($('#g-operator').value) || null
