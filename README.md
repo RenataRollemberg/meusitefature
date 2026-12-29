@@ -16,7 +16,7 @@ Site institucional da **Remasol Fature**.
   Authentication → Settings → Domínios autorizados, adicione `guiaxmltiss.com.br`.
   Próximas etapas: dados na nuvem (Firestore) e assinatura automática (Mercado Pago).
 - **Planos e Faturista (`guias-tiss/js/planos.js`):** Básico R$ 70 (1 médico, 1 convênio), Básico 2 R$ 130
-  (1 médico, 3 convênios), Clínica R$ 280 (5 médicos, 10 convênios), Clínica Premium R$ 510 (10 médicos,
+  (1 médico, 3 convênios), Clínica R$ 280 (8 médicos, 10 convênios), Clínica Premium R$ 510 (15 médicos,
   15 convênios). O serviço extra **Faturista** tem valor combinado com cada cliente: pode incluir a
   plataforma ou ser somado ao plano. Os limites de médicos e convênios são aplicados no app; no Faturista, as
   quantidades liberadas no painel substituem as do plano (vazio = segue o plano; sem plano = sem limite).
