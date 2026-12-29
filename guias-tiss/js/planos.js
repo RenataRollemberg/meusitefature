@@ -11,8 +11,8 @@ const Planos = (function () {
   const lista = [
     { id: 'basico', nome: 'Básico', medicos: 1, convenios: 1, mensal: 70, link: 'https://mpago.la/2FKd7JF' },
     { id: 'basico2', nome: 'Básico 2', medicos: 1, medicosCnpj: 4, convenios: 3, mensal: 130, link: 'https://mpago.la/2sxTZ5v' },
-    { id: 'clinica', nome: 'Clínica', medicos: 5, convenios: 10, mensal: 280, link: 'https://mpago.la/1s7KjV4' },
-    { id: 'premium', nome: 'Clínica Premium', medicos: 10, convenios: 15, mensal: 510, link: 'https://mpago.la/2Vpnysw' }
+    { id: 'clinica', nome: 'Clínica', medicos: 8, convenios: 10, mensal: 280, link: 'https://mpago.la/1s7KjV4' },
+    { id: 'premium', nome: 'Clínica Premium', medicos: 15, convenios: 15, mensal: 510, link: 'https://mpago.la/2Vpnysw' }
   ]
 
   const DIAS_GRATIS = 30
