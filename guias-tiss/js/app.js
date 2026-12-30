@@ -1658,13 +1658,15 @@
         '<td class="nowrap">' + (l.previsaoPagamento ? Fmt.date(l.previsaoPagamento) : '—') + '</td>' +
         '<td class="mono">' + (l.notaFiscal ? esc(l.notaFiscal) : '—') + '</td>' +
         '<td>' + tagSituacaoLote(l, sit, sum.totalValue) + tagGlosaLote(l) + '</td>' +
-        '<td class="row-actions"><button class="link-btn" data-xml="' + l.id + '">Baixar XML</button>' +
+        '<td class="row-actions">' + (l.externo && !l.xmlEnviado ? '<span class="tag gray" title="Enviado por outro sistema">Por fora</span>' : '<button class="link-btn" data-xml="' + l.id + '">Baixar XML</button>') +
         '<button class="link-btn" data-excel="' + l.id + '">Excel</button>' +
         '<a class="link-btn" href="#lote/' + l.id + '">Abrir</a></td></tr>'
     }).join('')
     app.innerHTML =
       '<div class="page-head"><div><h1>Lotes XML</h1><p class="sub">Para gerar um lote, marque as guias pendentes em Guias. Abra o lote para anotar envio, previsão de pagamento e nota fiscal.</p></div>' +
-      '<div class="actions"><a class="btn solid" href="#guias">Selecionar guias</a></div></div>' +
+      '<div class="actions"><button class="btn" id="externo-abrir" title="Lote que saiu por outro sistema ou foi digitado no portal: para controlar o pagamento e recorrer das glosas">Registrar lote enviado por fora</button>' +
+      '<a class="btn solid" href="#guias">Selecionar guias</a></div></div>' +
+      '<div class="card externo-card" id="externo" hidden></div>' +
       (todos.length ? '<div class="resumo-lotes"><div><span>A receber</span><strong>' + Fmt.money(aReceber) + '</strong></div>' +
         '<div' + (atrasados ? ' class="alerta"' : '') + '><span>Pagamento atrasado</span><strong>' + atrasados + ' lote(s)</strong></div></div>' : '') +
       (todos.length ? '<div class="filters"><label class="field">Situação<select id="f-sit">' +
@@ -1675,11 +1677,75 @@
         ? '<table class="list"><thead><tr><th>Lote</th><th>Convênio</th><th class="num">Guias</th><th class="num">Total</th><th>Enviado em</th><th>Previsão de pagamento</th><th>Nota fiscal</th><th>Situação</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<p class="empty">' + (todos.length ? 'Nenhum lote nesta situação.' : 'Nenhum lote gerado ainda.') + '</p>') + '</div>'
     if ($('#f-sit')) $('#f-sit').addEventListener('change', function (e) { filtroLotes = e.target.value; viewLotes() })
+    $('#externo-abrir').addEventListener('click', function () {
+      const c = $('#externo')
+      c.hidden = !c.hidden
+      if (!c.hidden) montarLoteExterno(c)
+    })
     $$('[data-xml]').forEach(function (b) {
       b.addEventListener('click', function () { downloadLote(Repo.lote(Number(b.dataset.xml))) })
     })
     $$('[data-excel]').forEach(function (b) {
       b.addEventListener('click', function () { exportarLoteExcel(Repo.lote(Number(b.dataset.excel))) })
+    })
+  }
+
+  // Registrar um lote que foi enviado por fora (outro sistema ou digitado no portal).
+  function montarLoteExterno(c) {
+    const ops = Repo.operators()
+    c.innerHTML = '<h2>Registrar lote enviado por fora</h2>' +
+      '<p class="muted">Para lotes que saíram por outro sistema ou foram digitados no portal do convênio. O lote fica registrado como <strong>enviado</strong>, ' +
+      'com o número que o convênio conhece, e você pode importar o demonstrativo e recorrer das glosas. A numeração dos seus lotes daqui não muda.</p>' +
+      '<div class="externo-opcoes">' +
+      '<div class="externo-opcao"><h3>1. Tenho o XML do lote</h3><p class="muted">O arquivo que foi enviado ao convênio. As guias de consulta, SP/SADT e honorários entram dentro do lote, e o arquivo fica guardado como foi.</p>' +
+      '<label class="btn solid">Escolher XML do lote…<input type="file" id="externo-xml" accept=".xml,text/xml,application/xml" hidden></label></div>' +
+      '<div class="externo-opcao"><h3>2. Não tenho o XML</h3><p class="muted">Primeiro digite as guias em <a href="#guias">Guias</a> (número, carteirinha, data e procedimento com valor) e <strong>não</strong> gere lote. Depois marque-as aqui.</p>' +
+      '<div class="grid">' +
+      '<label class="field c6">Convênio<select id="ext-op">' + options(ops.map(function (o) { return { value: String(o.id), label: o.name } }), ops.length === 1 ? String(ops[0].id) : '', 'Selecione…') + '</select></label>' +
+      '<label class="field c6">Nº do lote no convênio <span class="req">*</span><input id="ext-num" maxlength="12"></label>' +
+      '<label class="field c6">Protocolo<input id="ext-prot" maxlength="40"></label>' +
+      '<label class="field c6">Data de envio<input type="date" id="ext-data"></label>' +
+      '</div><div id="ext-guias" class="ext-guias"></div>' +
+      '<div class="form-actions"><button type="button" class="btn solid" id="ext-salvar">Registrar lote</button></div></div>' +
+      '</div><div id="ext-msg"></div>'
+    function listar() {
+      const opId = Number($('#ext-op').value) || null
+      const pend = Db.state.guides.filter(function (g) { return g.loteId === null && g.contractorId === Repo.current().id && (!opId || g.operatorId === opId) })
+        .sort(function (a, b) { return String(a.serviceDate).localeCompare(String(b.serviceDate)) })
+      $('#ext-guias').innerHTML = !opId ? '<p class="muted">Escolha o convênio para ver as guias pendentes.</p>' : pend.length
+        ? '<table class="list"><thead><tr><th><label class="check" style="min-height:0"><input type="checkbox" id="ext-todas"> Guia</label></th><th>Tipo</th><th>Data</th><th>Beneficiário</th><th class="num">Valor</th></tr></thead><tbody>' +
+          pend.map(function (g) {
+            const p = Repo.patient(g.patientId)
+            return '<tr><td><label class="check" style="min-height:0"><input type="checkbox" data-ext="' + g.id + '"> <span class="mono">' + esc(g.providerGuideNumber) + '</span></label></td>' +
+              '<td>' + guideTypeLabel(g.guideType) + '</td><td class="nowrap">' + Fmt.date(g.serviceDate) + '</td><td>' + esc(p ? p.name : '—') + '</td><td class="num">' + Fmt.money(Calc.guideTotal(g)) + '</td></tr>'
+          }).join('') + '</tbody></table>'
+        : '<p class="muted">Nenhuma guia pendente deste convênio. Digite as guias em Guias primeiro.</p>'
+      const todas = $('#ext-todas')
+      if (todas) todas.addEventListener('change', function () { $$('[data-ext]').forEach(function (cb) { cb.checked = todas.checked }) })
+    }
+    $('#ext-op').addEventListener('change', listar)
+    listar()
+    $('#ext-salvar').addEventListener('click', function () {
+      try {
+        const ids = $$('[data-ext]').filter(function (cb) { return cb.checked }).map(function (cb) { return Number(cb.dataset.ext) })
+        const lote = Repo.registrarLoteExterno(ids, { numero: $('#ext-num').value, protocolo: $('#ext-prot').value, envioData: $('#ext-data').value })
+        toast('Lote ' + lote.number + ' registrado como enviado.')
+        go('#lote/' + lote.id)
+      } catch (err) { showError($('#ext-msg'), err) }
+    })
+    $('#externo-xml').addEventListener('change', function (e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = function () {
+        try {
+          const r = window.ImportarXml.importar(String(reader.result), { comoLoteEnviado: true, nomeArquivo: file.name })
+          toast('Lote ' + r.loteRegistrado.number + ' registrado com ' + Repo.loteGuides(r.loteRegistrado.id).length + ' guia(s). Confira os nomes dos beneficiários.')
+          go('#lote/' + r.loteRegistrado.id)
+        } catch (err) { showError($('#ext-msg'), err) }
+      }
+      reader.readAsText(file, 'ISO-8859-1')
+      e.target.value = ''
     })
   }
 
@@ -1750,6 +1816,7 @@
 
   function downloadLote(lote) {
     const r = Repo.loteXml(lote)
+    if (!r) { toast('Este lote foi registrado sem o arquivo: ele saiu por outro sistema.', true); return }
     download(r.fileName, r.xml, 'application/xml', true)
     toast('XML ' + r.fileName + ' baixado.')
   }
@@ -1765,19 +1832,20 @@
     const guides = Repo.loteGuides(id)
     const sum = Repo.loteSummary(lote)
     const r = Repo.loteXml(lote)
-    const changed = lote.hash && lote.hash !== r.hash
+    const changed = r && lote.hash && lote.hash !== r.hash
     app.innerHTML =
       '<div class="page-head"><div><h1>Lote ' + esc(lote.number) + '</h1><p class="sub">' + esc(op.name) + ' · ' +
-      sum.guideCount + ' guia(s) · ' + Fmt.money(sum.totalValue) + ' · gerado em ' + esc(localDateTime(lote.createdAt)) + '</p></div>' +
-      '<div class="actions"><button class="btn solid" id="dl">Baixar XML</button>' +
+      sum.guideCount + ' guia(s) · ' + Fmt.money(sum.totalValue) + ' · ' + (lote.externo ? 'enviado por fora do Guias TISS (registrado em ' + esc(localDateTime(lote.createdAt)) + ')' : 'gerado em ' + esc(localDateTime(lote.createdAt))) + '</p></div>' +
+      '<div class="actions">' + (r ? '<button class="btn solid" id="dl">Baixar XML</button>' : '') +
       '<button class="btn" id="excel" title="Planilha para conferir a digitação de todas as guias do lote">Exportar para Excel</button>' +
       '<button class="btn" id="status">' + (lote.status === 'enviado' ? 'Marcar como não enviado' : 'Marcar como enviado') + '</button>' +
       '<button class="btn danger" id="del">Excluir lote</button></div></div>' +
       (changed ? '<div class="alert warn">Os dados do prestador ou do convênio mudaram depois que este lote foi gerado, então o XML de agora tem outro hash. Se o lote já foi enviado, confira antes de reenviar.</div>' : '') +
       controleLoteHtml(lote, sum) +
-      '<div class="card"><h2>Arquivo</h2><p class="mono" style="margin-top:6px;word-break:break-all">' + esc(r.fileName) + '</p>' +
-      '<p class="muted" style="margin-top:4px">Padrão TISS ' + esc(op.tissVersion) + ' · hash ' + '<span class="mono">' + esc(r.hash) + '</span></p>' +
-      '<details style="margin-top:10px"><summary>Ver conteúdo do XML</summary><pre class="xml">' + esc(r.xml) + '</pre></details></div>' +
+      (r ? '<div class="card"><h2>Arquivo</h2><p class="mono" style="margin-top:6px;word-break:break-all">' + esc(r.fileName) + '</p>' +
+        '<p class="muted" style="margin-top:4px">' + (lote.externo ? 'Arquivo original, importado como foi enviado' : 'Padrão TISS ' + esc(op.tissVersion)) + ' · hash ' + '<span class="mono">' + esc(r.hash) + '</span></p>' +
+        '<details style="margin-top:10px"><summary>Ver conteúdo do XML</summary><pre class="xml">' + esc(r.xml) + '</pre></details></div>'
+        : '<div class="card"><h2>Arquivo</h2><p class="muted" style="margin-top:6px">Lote registrado sem arquivo: ele foi enviado por outro sistema ou digitado no portal. Use-o para controlar o pagamento e recorrer das glosas.</p></div>') +
       '<div class="card"><h2>Guias do lote</h2><div class="table-wrap" style="margin-top:12px"><table class="list lote-guias"><thead><tr><th>Nº</th><th>Data</th><th>Beneficiário</th>' + (manyDoctors() ? '<th>Médico</th>' : '') + '<th>Carteirinha</th><th class="num">Valor</th><th>Glosa</th><th></th></tr></thead><tbody>' +
       guides.map(function (g) {
         const p = Repo.patient(g.patientId)
@@ -1790,7 +1858,7 @@
       }).join('') + '</tbody></table></div></div>' +
       glosasCardHtml(lote)
 
-    $('#dl').addEventListener('click', function () { downloadLote(lote) })
+    if ($('#dl')) $('#dl').addEventListener('click', function () { downloadLote(lote) })
     $('#excel').addEventListener('click', function () { exportarLoteExcel(lote) })
     $('#status').addEventListener('click', function () {
       Repo.setLoteStatus(id, lote.status === 'enviado' ? 'gerado' : 'enviado')
@@ -2684,7 +2752,8 @@
       '<label class="btn" for="import-file">Restaurar backup…</label><input type="file" id="import-file" accept=".json,application/json" hidden></div>' +
       '<div id="msg"></div></div>' +
       '<div class="card"><h2>Importar guias de um XML</h2><p class="muted" style="margin-top:6px">' +
-      'Tem o arquivo XML de um lote (ENVIO_LOTE_GUIAS) mas perdeu as guias? Importe o XML e as guias de consulta voltam como <strong>pendentes</strong>, prontas para conferir e gerar um novo lote. ' +
+      'Tem o arquivo XML de um lote (ENVIO_LOTE_GUIAS) mas perdeu as guias? Importe o XML e as guias (consulta, SP/SADT e honorários) voltam como <strong>pendentes</strong>, prontas para conferir e gerar um novo lote. ' +
+      'Para recorrer de glosa de um lote que já foi enviado por outro sistema, use <a href="#lotes">Lotes XML → Registrar lote enviado por fora</a>. ' +
       'O XML não guarda o nome do beneficiário, então ele entra como “Paciente + carteirinha” para você completar depois. Esta importação <strong>soma</strong> à sua conta, não apaga nada.</p>' +
       '<div class="form-actions"><label class="btn solid" for="import-xml-file">Escolher XML…</label>' +
       '<input type="file" id="import-xml-file" accept=".xml,text/xml,application/xml" hidden></div>' +
@@ -2725,7 +2794,9 @@
       reader.onload = function () {
         try {
           const r = window.ImportarXml.importar(String(reader.result))
-          const partes = [r.criadas + (r.criadas === 1 ? ' guia importada' : ' guias importadas')]
+          const nomesTipo = { consulta: 'consulta', sadt: 'SP/SADT', honorarios: 'honorários' }
+          const detalhe = Object.keys(r.tipos || {}).map(function (k) { return r.tipos[k] + ' de ' + nomesTipo[k] }).join(', ')
+          const partes = [r.criadas + (r.criadas === 1 ? ' guia importada' : ' guias importadas') + (detalhe ? ' (' + detalhe + ')' : '')]
           if (r.repetidas) partes.push(r.repetidas + ' já existiam (puladas)')
           if (r.pacientes) partes.push(r.pacientes + (r.pacientes === 1 ? ' beneficiário criado' : ' beneficiários criados'))
           toast('Pronto! ' + partes.join(', ') + '. Confira os nomes dos beneficiários.')

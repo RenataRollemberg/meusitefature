@@ -358,3 +358,10 @@ pre.xml {
 .glosa-acoes { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
 .glosa-acoes:empty { display: none; }
 .lote-guias td.row-actions { min-width: 0; }
+.externo-card { margin-bottom: 16px; }
+.externo-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+.externo-opcao { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.externo-opcao h3 { font-size: 1rem; margin: 0 0 6px; }
+.externo-opcao label.btn { cursor: pointer; margin-top: 8px; }
+.ext-guias { margin-top: 10px; max-height: 320px; overflow: auto; }
+@media (max-width: 800px) { .externo-opcoes { grid-template-columns: 1fr; } }

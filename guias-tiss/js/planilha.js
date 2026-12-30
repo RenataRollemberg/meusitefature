@@ -463,7 +463,7 @@ const Espelho = (function () {
       const op = Repo.operator(lote.operatorId)
       const guias = Repo.loteGuides(lote.id)
       const sum = Repo.loteSummary(lote)
-      const r = Repo.loteXml(lote)
+      const r = Repo.loteXml(lote) || { hash: lote.hash || '', fileName: '', xml: '' }
       const resumo = {
         titulo: 'Espelho do lote ' + lote.number + (op ? ' — ' + op.name : ''),
         pares: [

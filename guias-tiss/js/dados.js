@@ -1128,6 +1128,7 @@ const Repo = {
   loteXml: function (lote) {
     // Depois de uma glosa o lote fica guardado como foi enviado: corrigir uma guia não muda o arquivo original.
     if (lote.xmlEnviado) return lote.xmlEnviado
+    if (lote.externo) return null
     const guides = Repo.loteGuides(lote.id)
     // O cabeçalho do lote identifica o contratado, que é o mesmo em todas as guias.
     const contractor = Repo.contractor(lote.contractorId)
@@ -1217,12 +1218,43 @@ const Repo = {
     Db.state.modelos = (Db.state.modelos || []).filter(function (m) { return m.id !== id })
     Db.save()
   },
+  // Lote que saiu por fora do Guias TISS (outro sistema, digitado no portal): registra como já enviado,
+  // com o número que o convênio conhece, sem gastar a numeração de lotes daqui. d: { numero, protocolo,
+  // envioData, xml: { xml, hash, fileName } (quando há o arquivo original) }
+  registrarLoteExterno: function (guideIds, d) {
+    const numero = String(d.numero || '').trim()
+    if (!numero) throw new Error('Informe o número do lote que o convênio recebeu.')
+    if (numero.length > 12) throw new Error('O número do lote tem mais de 12 caracteres.')
+    if (!guideIds.length) throw new Error('Marque as guias que foram nesse lote.')
+    if (guideIds.length > TISS.MAX_GUIDES_PER_LOTE) throw new Error('Um lote tem no máximo ' + TISS.MAX_GUIDES_PER_LOTE + ' guias.')
+    const guias = guideIds.map(function (id) {
+      const g = Repo.guide(id)
+      if (!g) throw new Error('Guia ' + id + ' não encontrada.')
+      if (g.loteId !== null) throw new Error('A guia ' + g.providerGuideNumber + ' já está em um lote.')
+      return g
+    })
+    if (guias.some(function (g) { return g.operatorId !== guias[0].operatorId })) throw new Error('As guias de um lote são do mesmo convênio.')
+    if (guias.some(function (g) { return g.contractorId !== guias[0].contractorId })) throw new Error('As guias de um lote são do mesmo contratado.')
+    if (guias.some(function (g) { return g.guideType !== guias[0].guideType })) throw new Error('Um lote não mistura tipos de guia (consulta, SP/SADT e honorários).')
+    const lote = {
+      id: Db.nextId('lote'), uid: Db.uid(), operatorId: guias[0].operatorId, contractorId: guias[0].contractorId,
+      number: numero, status: 'enviado', externo: true, hash: d.xml ? d.xml.hash || '' : '',
+      envioData: /^\d{4}-\d{2}-\d{2}$/.test(d.envioData || '') ? d.envioData : '',
+      protocolo: String(d.protocolo || '').trim(), createdAt: Fmt.nowUtc()
+    }
+    if (d.xml) lote.xmlEnviado = d.xml
+    lote.guiasEnviadas = guias.map(function (g) { return g.id })
+    Db.state.lotes.push(lote)
+    guias.forEach(function (g) { g.loteId = lote.id })
+    Db.save()
+    return lote
+  },
   // ----- Glosas e recurso de glosa
   // Guarda o XML e a lista de guias do lote como foram enviados, antes de qualquer correção.
   congelarLote: function (lote) {
-    if (lote.xmlEnviado) return
+    if (!lote.guiasEnviadas) lote.guiasEnviadas = Repo.loteGuides(lote.id).map(function (g) { return g.id })
+    if (lote.xmlEnviado || lote.externo) return
     const r = Repo.loteXml(lote)
-    lote.guiasEnviadas = Repo.loteGuides(lote.id).map(function (g) { return g.id })
     lote.xmlEnviado = { xml: r.xml, hash: r.hash, fileName: r.fileName }
   },
   historicoGlosa: function (g, texto) {

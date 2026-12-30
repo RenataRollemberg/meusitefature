@@ -47,6 +47,10 @@ window.Mesclar = (function () {
       x.loteId = t('lote', x.loteId)
       if (x.linkedSadtId != null) x.linkedSadtId = t('guide', x.linkedSadtId)
       if (x.linkedHonorId != null) x.linkedHonorId = t('guide', x.linkedHonorId)
+      if (x.glosa) {
+        if (x.glosa.loteId != null) x.glosa.loteId = t('lote', x.glosa.loteId)
+        if (x.glosa.reapresentacaoLoteId != null) x.glosa.reapresentacaoLoteId = t('lote', x.glosa.reapresentacaoLoteId)
+      }
     } else if (lista === 'contractors') {
       x.doctorIds = (x.doctorIds || []).map(function (id) { return t('doctor', id) })
       const novo = {}
@@ -57,6 +61,9 @@ window.Mesclar = (function () {
     } else if (lista === 'lotes') {
       x.operatorId = t('operator', x.operatorId)
       x.contractorId = t('contractor', x.contractorId)
+      // Lote congelado (glosa) guarda os ids das guias enviadas e das guias de cada recurso.
+      if (x.guiasEnviadas) x.guiasEnviadas = x.guiasEnviadas.map(function (id) { return t('guide', id) })
+      ;(x.recursos || []).forEach(function (r) { (r.guias || []).forEach(function (g) { g.guideId = t('guide', g.guideId) }) })
     }
   }
 
