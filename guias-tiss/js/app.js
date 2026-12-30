@@ -2003,15 +2003,18 @@
       const p = Repo.patient(g.patientId)
       return g.glosa.itens.filter(function (it) { return it.glosado > 0 }).map(function (it, i) {
         const chave = g.id + ':' + it.tipo + ':' + it.seq
+        const rs = it.rascunho || {}
+        const cod = rs.codigoGlosa || it.codigoGlosa || g.glosa.codigo
+        const valor = rs.valorRecursado === null || rs.valorRecursado === undefined ? it.glosado : rs.valorRecursado
         return '<tr data-rec-linha="' + esc(chave) + '">' +
-          (i === 0 ? '<td class="mono"><label class="check"><input type="checkbox" data-rec-guia="' + g.id + '" checked> ' + esc(g.providerGuideNumber) + '</label>' +
+          (i === 0 ? '<td class="mono"><label class="check"><input type="checkbox" data-rec-guia="' + g.id + '"' + (g.glosa.foraDoRecurso ? '' : ' checked') + '> ' + esc(g.providerGuideNumber) + '</label>' +
             '<span class="muted rec-pac">' + esc(p ? p.name : '') + '</span></td>' : '<td></td>') +
           '<td><span class="mono">' + esc(it.codigo) + '</span> ' + esc(it.descricao) + (it.tipo === 'desp' ? ' <span class="tag gray">despesa</span>' : '') + '</td>' +
-          '<td><span class="glosa-campo"><input class="rec-cod mono" data-k="cod" maxlength="4" inputmode="numeric" value="' + esc(it.codigoGlosa || g.glosa.codigo) + '" title="' + esc(glosaTexto(it.codigoGlosa || g.glosa.codigo)) + '">' +
+          '<td><span class="glosa-campo"><input class="rec-cod mono" data-k="cod" maxlength="4" inputmode="numeric" value="' + esc(cod) + '" title="' + esc(glosaTexto(cod)) + '">' +
             '<button type="button" class="btn small glosa-lupa" data-buscar-glosa title="Procurar o motivo de glosa">🔍</button></span></td>' +
           '<td class="num">' + Fmt.money(it.glosado) + '</td>' +
-          '<td><input class="rec-valor" data-k="valor" inputmode="decimal" value="' + Fmt.moneyInput(it.glosado) + '"></td>' +
-          '<td><textarea class="rec-just" data-k="just" maxlength="500" rows="2" placeholder="Justificativa do recurso">' + esc(it.justificativa || '') + '</textarea></td></tr>'
+          '<td><input class="rec-valor" data-k="valor" inputmode="decimal" value="' + Fmt.moneyInput(valor) + '"></td>' +
+          '<td><textarea class="rec-just" data-k="just" maxlength="500" rows="2" placeholder="Justificativa do recurso">' + esc(rs.justificativa || '') + '</textarea></td></tr>'
       }).join('')
     }).join('')
     return '<div class="recurso-form"><h3 class="glosas-sub">Novo recurso de glosa</h3>' +
@@ -2019,14 +2022,16 @@
         (lote.protocolo ? ', protocolo <span class="mono">' + esc(lote.protocolo) + '</span>' : '') + ' (como o convênio recebeu). Cada item precisa de justificativa e do valor do recurso.</p>' +
       (String(lote.protocolo || '').replace(/\D/g, '') ? '' : '<div class="alert warn">Preencha o <strong>Protocolo</strong> no Controle do lote acima: o padrão TISS exige o protocolo do envio para recorrer.</div>') +
       '<div class="rec-todas">' +
-      '<label class="field">Justificativa para todas<textarea id="rec-just-todas" maxlength="500" rows="2" placeholder="Ex.: Prestador credenciado sob o código 32892, CNES 1132768. Guias enviadas com identificação errada; solicitamos reanálise."></textarea></label>' +
+      '<label class="field">Justificativa para todas<textarea id="rec-just-todas" maxlength="500" rows="2" placeholder="Ex.: Prestador credenciado sob o código 32892, CNES 1132768. Guias enviadas com identificação errada; solicitamos reanálise.">' + esc((lote.rascunhoRecurso && lote.rascunhoRecurso.todas) || '') + '</textarea></label>' +
       '<button type="button" class="btn small" id="rec-aplicar">Aplicar a todas</button>' +
       '</div>' +
       '<div class="table-wrap"><table class="list recurso-tabela"><thead><tr><th>Guia</th><th>Item</th><th>Glosa</th><th class="num">Glosado</th><th>Valor do recurso (R$)</th><th>Justificativa</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
-      '<div class="recurso-rodape"><label class="field">Data do recurso<input type="date" id="rec-data" value="' + Fmt.today() + '"></label>' +
+      '<div class="recurso-rodape"><label class="field">Data do recurso<input type="date" id="rec-data" value="' + esc((lote.rascunhoRecurso && lote.rascunhoRecurso.data) || Fmt.today()) + '"></label>' +
       '<span>Total do recurso: <strong id="rec-total"></strong></span>' +
+      '<button type="button" class="btn" id="rec-salvar" title="Guarda o que você digitou para continuar depois, sem gerar o arquivo">Salvar sem gerar</button>' +
       '<button type="button" class="btn solid" id="rec-gerar">Gerar recurso de glosa (XML)</button>' +
       '<button type="button" class="btn" id="rec-copiar" title="Para portais em que o recurso é digitado">Copiar resumo para o portal</button></div>' +
+      '<span class="hint" id="rec-salvo">' + (lote.rascunhoRecurso && lote.rascunhoRecurso.em ? 'Rascunho salvo em ' + esc(localDateTime(lote.rascunhoRecurso.em)) + '.' : '') + '</span>' +
       '<div id="rec-msg"></div></div>'
   }
 
@@ -2162,6 +2167,7 @@
         const t = $('#rec-just-todas').value.trim()
         if (!t) { toast('Escreva a justificativa primeiro.', true); return }
         linhas().forEach(function (tr) { if (marcada(tr)) tr.querySelector('[data-k="just"]').value = t })
+        salvarRascunho(false)
       })
       const coletar = function () {
         const porGuia = {}
@@ -2176,6 +2182,20 @@
         })
         return Object.keys(porGuia).map(function (k) { return porGuia[k] })
       }
+      // Rascunho: botão "Salvar sem gerar" e também sozinho, ao sair de um campo alterado.
+      const salvarRascunho = function (avisar) {
+        const lin = linhas().map(function (tr) {
+          const k = tr.dataset.recLinha.split(':')
+          const v = Fmt.parseMoney(tr.querySelector('[data-k="valor"]').value)
+          return { guideId: Number(k[0]), tipo: k[1], seq: Number(k[2]), marcada: marcada(tr), codigoGlosa: tr.querySelector('[data-k="cod"]').value,
+            valorRecursado: Number.isFinite(v) ? v : null, justificativa: tr.querySelector('[data-k="just"]').value }
+        })
+        Repo.salvarRascunhoRecurso(lote.id, lin, { data: $('#rec-data').value, todas: $('#rec-just-todas').value })
+        $('#rec-salvo').textContent = 'Rascunho salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.'
+        if (avisar) toast('Recurso salvo. Você pode voltar e gerar o XML depois.')
+      }
+      $('#rec-salvar').addEventListener('click', function () { salvarRascunho(true) })
+      form.addEventListener('change', function () { salvarRascunho(false) })
       $('#rec-gerar').addEventListener('click', function () {
         try {
           const rec = Repo.criarRecurso(lote.id, coletar(), $('#rec-data').value)

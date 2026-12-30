@@ -1459,8 +1459,11 @@ const Repo = {
     recurso.fileName = r.fileName
     Repo.congelarLote(lote)
     lote.recursos.push(recurso)
+    delete lote.rascunhoRecurso
     guias.forEach(function (x) {
       const g = Repo.guide(x.guideId)
+      g.glosa.itens.forEach(function (it) { delete it.rascunho })
+      delete g.glosa.foraDoRecurso
       g.glosa.situacao = 'recursada'
       g.glosa.recurso = recurso.numero
       Repo.historicoGlosa(g, 'Recurso ' + recurso.numero + ': ' + Fmt.money(x.itens.reduce(function (t, it) { return t + it.valorRecursado }, 0)) + '.')
@@ -1470,6 +1473,25 @@ const Repo = {
   },
   loteNoConvenio: function (lote) {
     return String((lote.demonstrativo && lote.demonstrativo.numeroLote) || lote.number)
+  },
+  // Rascunho do recurso: guarda o que foi digitado (código, valor, justificativa, guias marcadas) sem gerar o XML.
+  // linhas: [{ guideId, seq, tipo, marcada, codigoGlosa, valorRecursado, justificativa }]
+  salvarRascunhoRecurso: function (loteId, linhas, extra) {
+    const lote = Repo.lote(loteId)
+    linhas.forEach(function (l) {
+      const g = Repo.guide(l.guideId)
+      if (!g || !g.glosa || g.glosa.situacao !== 'glosada') return
+      const it = g.glosa.itens.find(function (x) { return x.seq === l.seq && x.tipo === l.tipo })
+      if (!it) return
+      it.rascunho = {
+        codigoGlosa: String(l.codigoGlosa || '').replace(/\D/g, ''),
+        valorRecursado: Number.isFinite(l.valorRecursado) ? Calc.round2(l.valorRecursado) : null,
+        justificativa: String(l.justificativa || '')
+      }
+      g.glosa.foraDoRecurso = !l.marcada
+    })
+    lote.rascunhoRecurso = { data: (extra && extra.data) || '', todas: (extra && extra.todas) || '', em: Fmt.nowUtc() }
+    Db.save()
   },
   recurso: function (lote, numero) {
     return (lote.recursos || []).find(function (r) { return r.numero === numero })
