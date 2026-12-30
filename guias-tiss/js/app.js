@@ -1894,6 +1894,61 @@
     return d ? codigo + ' – ' + d.charAt(0) + d.slice(1).toLowerCase() : codigo
   }
 
+  // Busca na tabela 38 da ANS (motivos de glosa): por código ou por palavras do motivo, sem ligar para acento.
+  function buscarGlosa(input) {
+    const velha = document.querySelector('.busca-glosa')
+    if (velha) velha.remove()
+    const caixa = document.createElement('div')
+    caixa.className = 'busca-glosa'
+    caixa.setAttribute('role', 'dialog')
+    caixa.innerHTML = '<div class="busca-glosa__topo"><input type="search" placeholder="Digite o código ou parte do motivo (ex.: carteira, prestador, senha)…" aria-label="Procurar motivo de glosa">' +
+      '<button type="button" class="link-btn" data-fechar>Fechar</button></div><ul class="busca-glosa__lista" role="listbox"></ul>' +
+      '<p class="muted busca-glosa__rodape">Tabela 38 da ANS (motivos de glosa) · ' + Object.keys(window.GLOSAS).length + ' motivos</p>'
+    document.body.appendChild(caixa)
+    const r = input.getBoundingClientRect()
+    caixa.style.top = Math.min(window.scrollY + r.bottom + 6, window.scrollY + window.innerHeight - 380) + 'px'
+    caixa.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + window.innerWidth - 560)) + 'px'
+    const campo = caixa.querySelector('input')
+    const lista = caixa.querySelector('ul')
+    const todos = Object.keys(window.GLOSAS).map(function (c) { return { c: c, d: window.GLOSAS[c], n: Fmt.normalize(c + ' ' + window.GLOSAS[c]) } })
+    function fechar() { caixa.remove(); document.removeEventListener('mousedown', fora); input.focus() }
+    function fora(e) { if (!caixa.contains(e.target) && !e.target.closest('[data-buscar-glosa]')) fechar() }
+    function escolher(c) {
+      input.value = c
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      fechar()
+    }
+    function mostrar() {
+      const q = Fmt.normalize(campo.value.trim())
+      const palavras = q.split(/\s+/).filter(Boolean)
+      const achados = todos.filter(function (x) { return palavras.every(function (p) { return x.n.indexOf(p) >= 0 }) })
+        .sort(function (a, b) { return (a.c.indexOf(q) === 0 ? -1 : 0) - (b.c.indexOf(q) === 0 ? -1 : 0) || a.c.localeCompare(b.c) })
+      lista.innerHTML = achados.length
+        ? achados.slice(0, 60).map(function (x) {
+          return '<li><button type="button" role="option" data-c="' + x.c + '"><span class="mono">' + x.c + '</span> ' + esc(x.d.charAt(0) + x.d.slice(1).toLowerCase()) + '</button></li>'
+        }).join('') + (achados.length > 60 ? '<li class="muted busca-glosa__mais">… mais ' + (achados.length - 60) + '. Digite mais palavras para filtrar.</li>' : '')
+        : '<li class="muted busca-glosa__mais">Nenhum motivo encontrado.</li>'
+      $$('[data-c]', lista).forEach(function (b) { b.addEventListener('click', function () { escolher(b.dataset.c) }) })
+    }
+    campo.addEventListener('input', mostrar)
+    campo.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') fechar()
+      if (e.key === 'Enter') { e.preventDefault(); const b = lista.querySelector('[data-c]'); if (b) escolher(b.dataset.c) }
+      if (e.key === 'ArrowDown') { e.preventDefault(); const b = lista.querySelector('[data-c]'); if (b) b.focus() }
+    })
+    lista.addEventListener('keydown', function (e) {
+      const b = document.activeElement
+      if (e.key === 'ArrowDown' && b.parentNode.nextElementSibling) { e.preventDefault(); const n = b.parentNode.nextElementSibling.querySelector('button'); if (n) n.focus() }
+      if (e.key === 'ArrowUp') { e.preventDefault(); const p = b.parentNode.previousElementSibling; if (p) p.querySelector('button').focus(); else campo.focus() }
+      if (e.key === 'Escape') fechar()
+    })
+    caixa.querySelector('[data-fechar]').addEventListener('click', fechar)
+    setTimeout(function () { document.addEventListener('mousedown', fora) }, 0)
+    campo.value = /^\d{1,4}$/.test(input.value.trim()) && !window.GLOSAS[input.value.trim()] ? input.value.trim() : ''
+    mostrar()
+    campo.focus()
+  }
+
   function glosaCelula(g, lote) {
     if (!g.glosa || g.glosa.loteId !== lote.id) return '<span class="muted">—</span>'
     const s = SITUACAO_GLOSA[g.glosa.situacao] || ['gray', g.glosa.situacao]
@@ -1952,7 +2007,8 @@
           (i === 0 ? '<td class="mono"><label class="check"><input type="checkbox" data-rec-guia="' + g.id + '" checked> ' + esc(g.providerGuideNumber) + '</label>' +
             '<span class="muted rec-pac">' + esc(p ? p.name : '') + '</span></td>' : '<td></td>') +
           '<td><span class="mono">' + esc(it.codigo) + '</span> ' + esc(it.descricao) + (it.tipo === 'desp' ? ' <span class="tag gray">despesa</span>' : '') + '</td>' +
-          '<td><input class="rec-cod mono" data-k="cod" maxlength="4" inputmode="numeric" value="' + esc(it.codigoGlosa || g.glosa.codigo) + '" title="' + esc(glosaTexto(it.codigoGlosa || g.glosa.codigo)) + '"></td>' +
+          '<td><span class="glosa-campo"><input class="rec-cod mono" data-k="cod" maxlength="4" inputmode="numeric" value="' + esc(it.codigoGlosa || g.glosa.codigo) + '" title="' + esc(glosaTexto(it.codigoGlosa || g.glosa.codigo)) + '">' +
+            '<button type="button" class="btn small glosa-lupa" data-buscar-glosa title="Procurar o motivo de glosa">🔍</button></span></td>' +
           '<td class="num">' + Fmt.money(it.glosado) + '</td>' +
           '<td><input class="rec-valor" data-k="valor" inputmode="decimal" value="' + Fmt.moneyInput(it.glosado) + '"></td>' +
           '<td><textarea class="rec-just" data-k="just" maxlength="500" rows="2" placeholder="Justificativa do recurso">' + esc(it.justificativa || '') + '</textarea></td></tr>'
@@ -2003,13 +2059,15 @@
         linha.hidden = !linha.hidden
         if (linha.hidden) return
         linha.firstChild.innerHTML = '<form class="glosa-form" novalidate>' +
-          '<label class="field">Código da glosa<input name="codigo" maxlength="4" inputmode="numeric" placeholder="ex.: 1218" required></label>' +
+          '<label class="field">Código da glosa<span class="glosa-campo"><input name="codigo" maxlength="4" inputmode="numeric" placeholder="ex.: 1218" required>' +
+          '<button type="button" class="btn small glosa-lupa" data-buscar-glosa title="Procurar o motivo de glosa pelo nome">🔍</button></span></label>' +
           '<label class="field">Valor glosado (R$)<input name="valor" inputmode="decimal" value="' + Fmt.moneyInput(Calc.guideTotal(g)) + '"></label>' +
           '<span class="hint glosa-desc"></span>' +
           '<button class="btn small solid" type="submit">Salvar glosa</button><button class="btn small" type="button" data-cancelar>Cancelar</button></form>'
         const f = linha.querySelector('form')
         f.codigo.addEventListener('input', function () { f.querySelector('.glosa-desc').textContent = f.codigo.value.length === 4 ? (window.GLOSAS[f.codigo.value] ? glosaTexto(f.codigo.value) : 'Código não existe na tabela da ANS.') : '' })
         f.querySelector('[data-cancelar]').addEventListener('click', function () { linha.hidden = true })
+        f.querySelector('[data-buscar-glosa]').addEventListener('click', function () { buscarGlosa(f.codigo) })
         f.addEventListener('submit', function (e) {
           e.preventDefault()
           try {
@@ -2097,6 +2155,9 @@
       form.addEventListener('change', total)
       total()
       $$('.rec-cod').forEach(function (i) { i.addEventListener('input', function () { i.title = glosaTexto(i.value) }) })
+      $$('.recurso-tabela [data-buscar-glosa]').forEach(function (b) {
+        b.addEventListener('click', function () { buscarGlosa(b.parentNode.querySelector('.rec-cod')) })
+      })
       $('#rec-aplicar').addEventListener('click', function () {
         const t = $('#rec-just-todas').value.trim()
         if (!t) { toast('Escreva a justificativa primeiro.', true); return }
