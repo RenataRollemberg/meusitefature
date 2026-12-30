@@ -328,3 +328,33 @@ pre.xml {
 .resumo-lotes strong { font-size: 1.15rem; }
 .resumo-lotes .alerta { border-color: var(--red); background: var(--red-soft); }
 .resumo-lotes .alerta strong { color: var(--red); }
+
+/* ---------- Glosas e recurso de glosa (tela do lote) ---------- */
+.linha-glosa td { background: var(--red-soft); }
+.glosa-cod { font-family: var(--font-mono); font-size: .8rem; white-space: nowrap; }
+.glosa-form-linha td { background: var(--paper); }
+.glosa-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 6px 0; }
+.glosa-form .field { min-width: 150px; }
+.glosa-desc { flex-basis: 100%; }
+.glosas-barra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 10px 0; }
+.glosas-barra label.btn { cursor: pointer; }
+.glosas-dem { margin: 6px 0; }
+.glosas-sub { font-size: 1rem; margin: 18px 0 8px; }
+.recurso-tabela td { vertical-align: top; }
+.recurso-tabela .rec-cod { width: 64px; }
+.recurso-tabela .rec-valor { width: 110px; }
+.recurso-tabela .rec-just { width: 100%; min-width: 220px; }
+.recurso-tabela .rec-pac { display: block; font-size: .78rem; }
+.recurso-rodape { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-top: 12px; }
+.recurso-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
+.recurso-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.rec-todas { display: flex; align-items: flex-end; gap: 10px; margin: 8px 0 12px; }
+.rec-todas .field { flex: 1; }
+.rec-todas textarea { width: 100%; }
+.linha-glosa .row-actions, .glosas-card ~ * .row-actions { white-space: normal; }
+.linha-glosa .row-actions .link-btn { display: inline-block; margin: 2px 6px 2px 0; }
+.lote-guias td.row-actions { white-space: normal; min-width: 120px; max-width: 190px; text-align: right; }
+.lote-guias td.row-actions .link-btn { display: inline-block; margin: 2px 0 2px 8px; }
+.glosa-acoes { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
+.glosa-acoes:empty { display: none; }
+.lote-guias td.row-actions { min-width: 0; }

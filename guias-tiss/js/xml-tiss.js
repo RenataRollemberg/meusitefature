@@ -455,6 +455,85 @@ const XmlTiss = (function () {
   }
 
   // ---------------------------------------------------------------------------
+  // Recurso de glosa (RECURSO_GLOSA, ctm_recursoGlosa): uma mensagem por protocolo, recurso item a item
+  // (itensGuia), que é onde o padrão tem o "valor recursado".
+  // input: { lote, recurso, operator, settings } → { xml, hash, fileName }
+  // ---------------------------------------------------------------------------
+  function buildRecursoXml(input) {
+    const lote = input.lote
+    const rec = input.recurso
+    const operator = input.operator
+    const settings = input.settings
+    const version = operator.tissVersion || TISS.DEFAULT_VERSION
+    const dt = transactionDateTime(rec.criadoEm)
+    const sequencial = String(lote.id) + String(rec.n).padStart(2, '0')
+
+    const header = group('cabecalho', [
+      group('identificacaoTransacao', [
+        leaf('tipoTransacao', 'RECURSO_GLOSA'),
+        leaf('sequencialTransacao', sequencial, 12),
+        leaf('dataRegistroTransacao', dt.date),
+        leaf('horaRegistroTransacao', dt.time)
+      ]),
+      group('origem', [group('identificacaoPrestador', [providerIdentification(settings, operator)])]),
+      group('destino', [leaf('registroANS', onlyDigits(operator.ansRegistry))]),
+      leaf('Padrao', version)
+    ])
+
+    const guias = rec.guias.map(function (g) {
+      return group('recursoGuia', [
+        leaf('numeroGuiaOrigem', g.numeroGuia, 20),
+        ...optionalLeaf('numeroGuiaOperadora', g.numeroGuiaOperadora, 20),
+        ...optionalLeaf('senha', g.senha, 20),
+        group('opcaoRecursoGuia', g.itens.map(function (it) {
+          return group('itensGuia', [
+            leaf('sequencialItem', it.seq),
+            leaf('dataInicio', it.data),
+            group('procRecurso', [
+              leaf('codigoTabela', it.tabela),
+              leaf('codigoProcedimento', it.codigo, 10),
+              leaf('descricaoProcedimento', it.descricao, 150)
+            ]),
+            leaf('codGlosaItem', it.codigoGlosa),
+            leaf('valorRecursado', money(it.valorRecursado)),
+            leaf('justificativaItem', it.justificativa, 500)
+          ])
+        }))
+      ])
+    })
+
+    const body = group('prestadorParaOperadora', [
+      group('recursoGlosa', [
+        group('guiaRecursoGlosa', [
+          leaf('registroANS', onlyDigits(operator.ansRegistry)),
+          leaf('numeroGuiaRecGlosaPrestador', rec.numero, 20),
+          leaf('nomeOperadora', operator.name, 70),
+          leaf('objetoRecurso', '2'),
+          group('dadosContratado', [contractorIdentification(settings, operator)]),
+          leaf('numeroLote', rec.numeroLote || lote.number, 12),
+          leaf('numeroProtocolo', onlyDigits(lote.protocolo), 12),
+          group('opcaoRecurso', guias),
+          leaf('valorTotalRecursado', money(rec.total)),
+          leaf('dataRecurso', rec.data)
+        ])
+      ])
+    ])
+
+    const hash = computeHash([header, body])
+    const epilogue = group('epilogo', [leaf('hash', hash)])
+    const xml =
+      '<?xml version="1.0" encoding="ISO-8859-1"?>\n' +
+      '<ans:mensagemTISS xmlns:ans="' + NAMESPACE + '" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' +
+      ' xsi:schemaLocation="' + NAMESPACE + ' ' + NAMESPACE + '/tissV' + version.replace(/\./g, '_') + '.xsd">\n' +
+      serialize(header, '  ') +
+      serialize(body, '  ') +
+      serialize(epilogue, '  ') +
+      '</ans:mensagemTISS>\n'
+    const fileName = sequencial.padStart(20, '0') + '_' + hash + '.xml'
+    return { xml: xml, hash: hash, fileName: fileName }
+  }
+
+  // ---------------------------------------------------------------------------
   // Validação prévia (antes de gerar o lote)
   // ---------------------------------------------------------------------------
 
@@ -629,6 +708,7 @@ const XmlTiss = (function () {
 
   return {
     buildLoteXml: buildLoteXml,
+    buildRecursoXml: buildRecursoXml,
     validateGuide: validateGuide,
     sanitize: sanitize,
     computeHash: computeHash

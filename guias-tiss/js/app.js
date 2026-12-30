@@ -384,7 +384,9 @@
         (showDoctor ? '<td>' + esc(Repo.doctorOf(g).professionalName) + '</td>' : '') +
         '<td>' + esc(operator ? operator.name : '—') + '</td>' +
         '<td class="num">' + Fmt.money(Calc.guideTotal(g)) + '</td>' +
-        '<td>' + (lote ? '<a href="#lote/' + lote.id + '" class="tag gray">Lote ' + esc(lote.number) + '</a>' : '<span class="tag amber">Pendente</span>') + '</td>' +
+        '<td>' + (lote ? '<a href="#lote/' + lote.id + '" class="tag gray">Lote ' + esc(lote.number) + '</a>' : '<span class="tag amber">Pendente</span>') +
+          (g.glosa && g.glosa.situacao === 'reapresentar' ? ' <a href="#lote/' + g.glosa.loteId + '" class="tag red" title="Glosa ' + esc(g.glosa.codigo) + ' no lote original">Reapresentar</a>' : '') +
+          (g.glosa && lote && g.glosa.loteId === lote.id && g.glosa.situacao === 'glosada' ? ' <span class="tag red">Glosa ' + esc(g.glosa.codigo) + '</span>' : '') + '</td>' +
         '<td class="row-actions">' +
         '<button class="link-btn" data-print="' + g.id + '">Imprimir</button>' +
         (g.loteId ? '' : '<a class="link-btn" href="#guia/' + g.id + '">Editar</a>' +
@@ -1641,6 +1643,7 @@
     })
     const lotes = todos.filter(function (l) {
       const sit = Repo.loteSituacao(l)
+      if (filtroLotes === 'glosa') return Repo.resumoGlosas(l).pendentes > 0
       return filtroLotes === 'todos' || sit === filtroLotes || (filtroLotes === 'a-receber' && (sit === 'enviado' || sit === 'atrasado'))
     })
     const rows = lotes.map(function (l) {
@@ -1654,7 +1657,7 @@
         '<td class="nowrap">' + (l.envioData ? Fmt.date(l.envioData) : '—') + '</td>' +
         '<td class="nowrap">' + (l.previsaoPagamento ? Fmt.date(l.previsaoPagamento) : '—') + '</td>' +
         '<td class="mono">' + (l.notaFiscal ? esc(l.notaFiscal) : '—') + '</td>' +
-        '<td>' + tagSituacaoLote(l, sit, sum.totalValue) + '</td>' +
+        '<td>' + tagSituacaoLote(l, sit, sum.totalValue) + tagGlosaLote(l) + '</td>' +
         '<td class="row-actions"><button class="link-btn" data-xml="' + l.id + '">Baixar XML</button>' +
         '<button class="link-btn" data-excel="' + l.id + '">Excel</button>' +
         '<a class="link-btn" href="#lote/' + l.id + '">Abrir</a></td></tr>'
@@ -1666,7 +1669,7 @@
         '<div' + (atrasados ? ' class="alerta"' : '') + '><span>Pagamento atrasado</span><strong>' + atrasados + ' lote(s)</strong></div></div>' : '') +
       (todos.length ? '<div class="filters"><label class="field">Situação<select id="f-sit">' +
         options([{ value: 'todos', label: 'Todos' }, { value: 'gerado', label: 'Gerados (não enviados)' }, { value: 'a-receber', label: 'A receber' },
-          { value: 'atrasado', label: 'Pagamento atrasado' }, { value: 'pago', label: 'Pagos' }], filtroLotes) + '</select></label></div>' : '') +
+          { value: 'atrasado', label: 'Pagamento atrasado' }, { value: 'pago', label: 'Pagos' }, { value: 'glosa', label: 'Com glosa a recorrer' }], filtroLotes) + '</select></label></div>' : '') +
       '<div class="table-wrap">' +
       (lotes.length
         ? '<table class="list"><thead><tr><th>Lote</th><th>Convênio</th><th class="num">Guias</th><th class="num">Total</th><th>Enviado em</th><th>Previsão de pagamento</th><th>Nota fiscal</th><th>Situação</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
@@ -1678,6 +1681,15 @@
     $$('[data-excel]').forEach(function (b) {
       b.addEventListener('click', function () { exportarLoteExcel(Repo.lote(Number(b.dataset.excel))) })
     })
+  }
+
+  function tagGlosaLote(l) {
+    const r = Repo.resumoGlosas(l)
+    if (!r.guias) return ''
+    const venceu = r.pendentes && l.prazoRecurso && l.prazoRecurso < Fmt.today()
+    return ' <span class="tag ' + (r.pendentes ? 'red' : 'gray') + '" title="' + r.guias + ' guia(s) glosada(s), ' + r.pendentes + ' a recorrer">Glosa ' + Fmt.money(r.valor) +
+      (r.pendentes ? ' · ' + r.pendentes + ' a recorrer' : '') + '</span>' +
+      (venceu ? ' <span class="tag red">Prazo do recurso vencido</span>' : r.pendentes && l.prazoRecurso ? ' <span class="tag amber">Recorrer até ' + Fmt.date(l.prazoRecurso) + '</span>' : '')
   }
 
   // Planilha de conferência (espelho) do lote: js/planilha.js.
@@ -1766,14 +1778,17 @@
       '<div class="card"><h2>Arquivo</h2><p class="mono" style="margin-top:6px;word-break:break-all">' + esc(r.fileName) + '</p>' +
       '<p class="muted" style="margin-top:4px">Padrão TISS ' + esc(op.tissVersion) + ' · hash ' + '<span class="mono">' + esc(r.hash) + '</span></p>' +
       '<details style="margin-top:10px"><summary>Ver conteúdo do XML</summary><pre class="xml">' + esc(r.xml) + '</pre></details></div>' +
-      '<div class="card"><h2>Guias do lote</h2><div class="table-wrap" style="margin-top:12px"><table class="list"><thead><tr><th>Nº</th><th>Data</th><th>Beneficiário</th>' + (manyDoctors() ? '<th>Médico</th>' : '') + '<th>Carteirinha</th><th class="num">Valor</th><th></th></tr></thead><tbody>' +
+      '<div class="card"><h2>Guias do lote</h2><div class="table-wrap" style="margin-top:12px"><table class="list lote-guias"><thead><tr><th>Nº</th><th>Data</th><th>Beneficiário</th>' + (manyDoctors() ? '<th>Médico</th>' : '') + '<th>Carteirinha</th><th class="num">Valor</th><th>Glosa</th><th></th></tr></thead><tbody>' +
       guides.map(function (g) {
         const p = Repo.patient(g.patientId)
-        return '<tr><td class="mono">' + esc(g.providerGuideNumber) + '</td><td class="nowrap">' + Fmt.date(g.serviceDate) + '</td>' +
+        return '<tr' + (g.glosa && g.glosa.loteId === lote.id ? ' class="linha-glosa"' : '') + '><td class="mono">' + esc(g.providerGuideNumber) + '</td><td class="nowrap">' + Fmt.date(g.serviceDate) + '</td>' +
           '<td>' + esc(p ? p.name : '—') + '</td>' + (manyDoctors() ? '<td>' + esc(Repo.doctorOf(g).professionalName) + '</td>' : '') + '<td class="mono">' + esc(g.cardNumber) + '</td>' +
           '<td class="num">' + Fmt.money(Calc.guideTotal(g)) + '</td>' +
-          '<td class="row-actions"><button class="link-btn" data-print="' + g.id + '">Imprimir</button></td></tr>'
-      }).join('') + '</tbody></table></div></div>'
+          '<td>' + glosaCelula(g, lote) + '<div class="glosa-acoes">' + glosaAcoes(g, lote) + '</div></td>' +
+          '<td class="row-actions"><button class="link-btn" data-print="' + g.id + '">Imprimir</button></td></tr>' +
+          '<tr class="glosa-form-linha" id="gf-' + g.id + '" hidden><td colspan="' + (manyDoctors() ? 9 : 8) + '"></td></tr>'
+      }).join('') + '</tbody></table></div></div>' +
+      glosasCardHtml(lote)
 
     $('#dl').addEventListener('click', function () { downloadLote(lote) })
     $('#excel').addEventListener('click', function () { exportarLoteExcel(lote) })
@@ -1784,7 +1799,7 @@
     ligarControleLote(lote, sum)
     $('#del').addEventListener('click', function () {
       if (!confirm('Excluir o lote ' + lote.number + '? As guias voltam a ficar pendentes. O número do lote não será reutilizado.')) return
-      Repo.deleteLote(id)
+      try { Repo.deleteLote(id) } catch (err) { toast(err.message, true); return }
       toast('Lote excluído. As guias voltaram para pendentes.')
       go('#lotes')
     })
@@ -1793,6 +1808,302 @@
         imprimirGuia(Repo.guide(Number(b.dataset.print)))
       })
     })
+    ligarGlosas(lote)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Glosas e recurso de glosa (na tela do lote)
+  // ---------------------------------------------------------------------------
+
+  const SITUACAO_GLOSA = {
+    glosada: ['red', 'A recorrer'], recursada: ['amber', 'Recurso enviado'], parcial: ['amber', 'Recurso parcial'],
+    acatada: ['teal', 'Recurso acatado'], negada: ['red', 'Recurso negado'], aceita: ['gray', 'Glosa aceita'],
+    reapresentar: ['amber', 'Saiu para correção'], reapresentada: ['teal', 'Reapresentada']
+  }
+
+  function glosaTexto(codigo) {
+    const d = window.GLOSAS && window.GLOSAS[codigo]
+    return d ? codigo + ' – ' + d.charAt(0) + d.slice(1).toLowerCase() : codigo
+  }
+
+  function glosaCelula(g, lote) {
+    if (!g.glosa || g.glosa.loteId !== lote.id) return '<span class="muted">—</span>'
+    const s = SITUACAO_GLOSA[g.glosa.situacao] || ['gray', g.glosa.situacao]
+    const reap = g.glosa.reapresentacaoLoteId ? Repo.lote(g.glosa.reapresentacaoLoteId) : null
+    return '<span class="tag ' + s[0] + '">' + s[1] + '</span> ' +
+      '<span class="glosa-cod" title="' + esc(glosaTexto(g.glosa.codigo)) + '">' + esc(g.glosa.codigo) + ' · ' + Fmt.money(g.glosa.valor) + '</span>' +
+      (g.glosa.recurso ? '<br><span class="muted">recurso ' + esc(g.glosa.recurso) + '</span>' : '') +
+      (reap ? '<br><a href="#lote/' + reap.id + '">no lote ' + esc(reap.number) + '</a>' : '')
+  }
+
+  function glosaAcoes(g, lote) {
+    if (!g.glosa || g.glosa.loteId !== lote.id) {
+      return g.loteId === lote.id ? '<button class="link-btn" data-glosa-marcar="' + g.id + '">Marcar glosa</button>' : ''
+    }
+    const sit = g.glosa.situacao
+    if (sit === 'glosada') {
+      return '<button class="link-btn" data-glosa-reap="' + g.id + '" title="Tira a guia do lote para corrigir e mandar num lote novo">Reapresentar</button>' +
+        '<button class="link-btn" data-glosa-aceitar="' + g.id + '" title="Concordo com a glosa e não vou recorrer">Aceitar</button>' +
+        '<button class="link-btn danger" data-glosa-remover="' + g.id + '">Tirar glosa</button>'
+    }
+    if (sit === 'reapresentar') return '<a class="link-btn" href="#guia/' + g.id + '">Corrigir</a>'
+    if (sit === 'aceita') return '<button class="link-btn" data-glosa-reabrir="' + g.id + '">Desfazer</button>'
+    if (sit === 'negada' || sit === 'parcial') return '<button class="link-btn" data-glosa-reabrir="' + g.id + '" title="Prepara um segundo recurso para esta guia">Novo recurso</button>'
+    return ''
+  }
+
+  function glosasCardHtml(lote) {
+    const res = Repo.resumoGlosas(lote)
+    const dem = lote.demonstrativo
+    const pend = Repo.glosadasPendentes(lote)
+    const recursos = lote.recursos || []
+    const venceu = lote.prazoRecurso && lote.prazoRecurso < Fmt.today()
+    const perto = lote.prazoRecurso && !venceu && (new Date(lote.prazoRecurso) - new Date(Fmt.today())) / 86400000 <= 5
+    return '<div class="card glosas-card" id="glosas"><div class="item-head"><h2>Glosas e recurso</h2>' +
+      (res.guias ? '<span class="tag red">' + res.guias + ' guia(s) glosada(s) · ' + Fmt.money(res.valor) + '</span>' : '') + '</div>' +
+      '<p class="muted">Importe o demonstrativo de análise de conta (o XML que o convênio devolve) para marcar as glosas sozinho, ou use "Marcar glosa" na guia.</p>' +
+      '<div class="glosas-barra">' +
+      '<label class="btn">Importar demonstrativo (XML)<input type="file" id="dem-file" accept=".xml,text/xml,application/xml" hidden></label>' +
+      '<label class="field">Prazo para recurso<input type="date" id="prazo-recurso" value="' + esc(lote.prazoRecurso || '') + '"></label>' +
+      (venceu ? '<span class="tag red">Prazo vencido</span>' : perto ? '<span class="tag amber">A expirar</span>' : '') +
+      '</div>' +
+      (dem ? '<p class="glosas-dem">Demonstrativo do protocolo <span class="mono">' + esc(dem.protocolo || '—') + '</span>: informado ' + Fmt.money(dem.informado) +
+        ' · liberado ' + Fmt.money(dem.liberado) + ' · glosado <strong>' + Fmt.money(dem.glosado) + '</strong></p>' : '') +
+      '<div id="dem-msg"></div>' +
+      (pend.length ? recursoFormHtml(lote, pend) : '') +
+      (recursos.length ? '<h3 class="glosas-sub">Recursos gerados</h3>' + recursos.slice().reverse().map(function (r) { return recursoHtml(lote, r) }).join('') : '') +
+      '</div>'
+  }
+
+  function recursoFormHtml(lote, pend) {
+    const linhas = pend.map(function (g) {
+      const p = Repo.patient(g.patientId)
+      return g.glosa.itens.filter(function (it) { return it.glosado > 0 }).map(function (it, i) {
+        const chave = g.id + ':' + it.tipo + ':' + it.seq
+        return '<tr data-rec-linha="' + esc(chave) + '">' +
+          (i === 0 ? '<td class="mono"><label class="check"><input type="checkbox" data-rec-guia="' + g.id + '" checked> ' + esc(g.providerGuideNumber) + '</label>' +
+            '<span class="muted rec-pac">' + esc(p ? p.name : '') + '</span></td>' : '<td></td>') +
+          '<td><span class="mono">' + esc(it.codigo) + '</span> ' + esc(it.descricao) + (it.tipo === 'desp' ? ' <span class="tag gray">despesa</span>' : '') + '</td>' +
+          '<td><input class="rec-cod mono" data-k="cod" maxlength="4" inputmode="numeric" value="' + esc(it.codigoGlosa || g.glosa.codigo) + '" title="' + esc(glosaTexto(it.codigoGlosa || g.glosa.codigo)) + '"></td>' +
+          '<td class="num">' + Fmt.money(it.glosado) + '</td>' +
+          '<td><input class="rec-valor" data-k="valor" inputmode="decimal" value="' + Fmt.moneyInput(it.glosado) + '"></td>' +
+          '<td><textarea class="rec-just" data-k="just" maxlength="500" rows="2" placeholder="Justificativa do recurso">' + esc(it.justificativa || '') + '</textarea></td></tr>'
+      }).join('')
+    }).join('')
+    return '<div class="recurso-form"><h3 class="glosas-sub">Novo recurso de glosa</h3>' +
+      '<p class="muted">O recurso vai citar o <strong>lote ' + esc(Repo.loteNoConvenio(lote)) + '</strong>' +
+        (lote.protocolo ? ', protocolo <span class="mono">' + esc(lote.protocolo) + '</span>' : '') + ' (como o convênio recebeu). Cada item precisa de justificativa e do valor do recurso.</p>' +
+      (String(lote.protocolo || '').replace(/\D/g, '') ? '' : '<div class="alert warn">Preencha o <strong>Protocolo</strong> no Controle do lote acima: o padrão TISS exige o protocolo do envio para recorrer.</div>') +
+      '<div class="rec-todas">' +
+      '<label class="field">Justificativa para todas<textarea id="rec-just-todas" maxlength="500" rows="2" placeholder="Ex.: Prestador credenciado sob o código 32892, CNES 1132768. Guias enviadas com identificação errada; solicitamos reanálise."></textarea></label>' +
+      '<button type="button" class="btn small" id="rec-aplicar">Aplicar a todas</button>' +
+      '</div>' +
+      '<div class="table-wrap"><table class="list recurso-tabela"><thead><tr><th>Guia</th><th>Item</th><th>Glosa</th><th class="num">Glosado</th><th>Valor do recurso (R$)</th><th>Justificativa</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
+      '<div class="recurso-rodape"><label class="field">Data do recurso<input type="date" id="rec-data" value="' + Fmt.today() + '"></label>' +
+      '<span>Total do recurso: <strong id="rec-total"></strong></span>' +
+      '<button type="button" class="btn solid" id="rec-gerar">Gerar recurso de glosa (XML)</button>' +
+      '<button type="button" class="btn" id="rec-copiar" title="Para portais em que o recurso é digitado">Copiar resumo para o portal</button></div>' +
+      '<div id="rec-msg"></div></div>'
+  }
+
+  function recursoHtml(lote, r) {
+    const v = function (k) { return esc(r[k] || '') }
+    const sit = r.resultado === 'acatado' ? '<span class="tag teal">Acatado</span>' : r.resultado === 'parcial' ? '<span class="tag amber">Parcial</span>' :
+      r.resultado === 'negado' ? '<span class="tag red">Negado</span>' : r.envioData ? '<span class="tag amber">Enviado · aguardando resposta</span>' : '<span class="tag gray">Gerado (não enviado)</span>'
+    return '<div class="recurso-item" data-recurso="' + esc(r.numero) + '"><div class="item-head"><div><strong>Recurso ' + esc(r.numero) + '</strong> · ' +
+      Fmt.date(r.data) + ' · ' + r.guias.length + ' guia(s) · ' + Fmt.money(r.total) + '</div>' + sit + '</div>' +
+      '<div class="recurso-acoes"><button class="btn small solid" data-rec-zip="' + esc(r.numero) + '" title="Os portais pedem o arquivo compactado">Baixar ZIP</button>' +
+      '<button class="btn small" data-rec-xml="' + esc(r.numero) + '">Baixar XML</button>' +
+      '<button class="btn small danger" data-rec-del="' + esc(r.numero) + '">Excluir recurso</button></div>' +
+      '<form class="grid rec-controle" data-rec-form="' + esc(r.numero) + '" novalidate>' +
+      '<label class="field c3">Enviado em<input type="date" name="envioData" value="' + v('envioData') + '"></label>' +
+      '<label class="field c3">Protocolo do recurso<input name="protocolo" maxlength="40" value="' + v('protocolo') + '"></label>' +
+      '<label class="field c3">Resultado<select name="resultado">' + options([{ value: '', label: 'Aguardando' }, { value: 'acatado', label: 'Acatado (pago)' },
+        { value: 'parcial', label: 'Acatado em parte' }, { value: 'negado', label: 'Negado' }], r.resultado || '') + '</select></label>' +
+      '<label class="field c3">Valor acatado (R$)<input name="valorAcatado" inputmode="decimal" value="' + (r.valorAcatado === null || r.valorAcatado === undefined ? '' : Fmt.moneyInput(r.valorAcatado) || '0,00') + '"></label>' +
+      '<label class="field c8">Observação<input name="obs" maxlength="200" value="' + v('obs') + '"></label>' +
+      '<div class="c4" style="display:flex;align-items:flex-end"><button class="btn small" type="submit">Salvar</button></div></form></div>'
+  }
+
+  function ligarGlosas(lote) {
+    const recarregar = function (msg) { if (msg) toast(msg); viewLote(lote.id); const c = $('#glosas'); if (c) c.scrollIntoView({ block: 'start' }) }
+    // Marcar glosa manualmente (abre um formulário embaixo da guia)
+    $$('[data-glosa-marcar]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const g = Repo.guide(Number(b.dataset.glosaMarcar))
+        const linha = $('#gf-' + g.id)
+        linha.hidden = !linha.hidden
+        if (linha.hidden) return
+        linha.firstChild.innerHTML = '<form class="glosa-form" novalidate>' +
+          '<label class="field">Código da glosa<input name="codigo" maxlength="4" inputmode="numeric" placeholder="ex.: 1218" required></label>' +
+          '<label class="field">Valor glosado (R$)<input name="valor" inputmode="decimal" value="' + Fmt.moneyInput(Calc.guideTotal(g)) + '"></label>' +
+          '<span class="hint glosa-desc"></span>' +
+          '<button class="btn small solid" type="submit">Salvar glosa</button><button class="btn small" type="button" data-cancelar>Cancelar</button></form>'
+        const f = linha.querySelector('form')
+        f.codigo.addEventListener('input', function () { f.querySelector('.glosa-desc').textContent = f.codigo.value.length === 4 ? (window.GLOSAS[f.codigo.value] ? glosaTexto(f.codigo.value) : 'Código não existe na tabela da ANS.') : '' })
+        f.querySelector('[data-cancelar]').addEventListener('click', function () { linha.hidden = true })
+        f.addEventListener('submit', function (e) {
+          e.preventDefault()
+          try {
+            const valor = Fmt.parseMoney(f.valor.value)
+            if (!Number.isFinite(valor)) throw new Error('Valor glosado inválido.')
+            Repo.marcarGlosa(g.id, { codigo: f.codigo.value, valor: valor })
+            recarregar('Glosa marcada na guia ' + g.providerGuideNumber + '.')
+          } catch (err) { toast(err.message, true) }
+        })
+        f.codigo.focus()
+      })
+    })
+    $$('[data-glosa-remover]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        try { Repo.removerGlosa(Number(b.dataset.glosaRemover)); recarregar('Glosa retirada.') } catch (err) { toast(err.message, true) }
+      })
+    })
+    $$('[data-glosa-aceitar]').forEach(function (b) {
+      b.addEventListener('click', function () { Repo.aceitarGlosa(Number(b.dataset.glosaAceitar)); recarregar('Glosa aceita: ela não entra no recurso.') })
+    })
+    $$('[data-glosa-reabrir]').forEach(function (b) {
+      b.addEventListener('click', function () { Repo.reabrirGlosa(Number(b.dataset.glosaReabrir)); recarregar('A guia voltou para "a recorrer".') })
+    })
+    $$('[data-glosa-reap]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const g = Repo.guide(Number(b.dataset.glosaReap))
+        if (!confirm('Tirar a guia ' + g.providerGuideNumber + ' do lote ' + lote.number + ' para corrigir e reapresentar?\n\n' +
+          'O lote continua guardado como foi enviado (XML original). A guia volta para "Pendentes" com a marca de reapresentação; depois de corrigir, gere um lote novo com ela.')) return
+        try {
+          Repo.liberarParaReapresentar(g.id)
+          toast('Guia liberada. Corrija e depois gere um lote novo com ela.')
+          go('#guia/' + g.id)
+        } catch (err) { toast(err.message, true) }
+      })
+    })
+    // Prazo do recurso
+    const prazo = $('#prazo-recurso')
+    if (prazo) prazo.addEventListener('change', function () { Repo.salvarPrazoRecurso(lote.id, prazo.value); recarregar('Prazo para recurso salvo.') })
+    // Demonstrativo
+    const dem = $('#dem-file')
+    if (dem) dem.addEventListener('change', function (e) {
+      const file = e.target.files[0]
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = function () {
+        try {
+          const d = window.Demonstrativo.ler(String(reader.result))
+          let prot = d.protocolos.find(function (p) { return p.numeroLote && String(p.numeroLote).replace(/^0+/, '') === String(lote.number).replace(/^0+/, '') }) ||
+            d.protocolos.find(function (p) { return p.protocolo && p.protocolo === String(lote.protocolo || '').replace(/\D/g, '') })
+          if (!prot) {
+            prot = d.protocolos[0]
+            if (!confirm('O demonstrativo é do lote ' + (prot.numeroLote || '?') + ' (protocolo ' + (prot.protocolo || '?') + '), e este é o lote ' + lote.number + '.\n\nAplicar mesmo assim? As guias são achadas pelo número da guia e pela carteirinha.')) return
+          }
+          const r = Repo.aplicarDemonstrativo(lote.id, prot)
+          const partes = [r.marcadas + ' guia(s) com glosa marcada(s)']
+          if (r.semGlosa) partes.push(r.semGlosa + ' sem glosa')
+          if (r.jaAndando) partes.push(r.jaAndando + ' já com recurso (não mexi)')
+          recarregar('Demonstrativo importado: ' + partes.join(', ') + '.')
+          if (r.naoAchadas.length) {
+            $('#dem-msg').innerHTML = '<div class="alert warn">Não achei neste lote as guias ' + esc(r.naoAchadas.join(', ')) + ' do demonstrativo. Confira se o demonstrativo é deste lote.</div>'
+          }
+        } catch (err) { showError($('#dem-msg'), err) }
+      }
+      reader.readAsText(file, 'ISO-8859-1')
+      e.target.value = ''
+    })
+    // Formulário do recurso
+    const form = $('.recurso-form')
+    if (form) {
+      const linhas = function () { return $$('[data-rec-linha]') }
+      const marcada = function (tr) {
+        const gid = tr.dataset.recLinha.split(':')[0]
+        const cb = $('[data-rec-guia="' + gid + '"]')
+        return cb && cb.checked
+      }
+      const total = function () {
+        const t = linhas().reduce(function (s, tr) {
+          if (!marcada(tr)) return s
+          const v = Fmt.parseMoney(tr.querySelector('[data-k="valor"]').value)
+          return s + (Number.isFinite(v) ? v : 0)
+        }, 0)
+        $('#rec-total').textContent = Fmt.money(Math.round(t * 100) / 100)
+      }
+      form.addEventListener('input', total)
+      form.addEventListener('change', total)
+      total()
+      $$('.rec-cod').forEach(function (i) { i.addEventListener('input', function () { i.title = glosaTexto(i.value) }) })
+      $('#rec-aplicar').addEventListener('click', function () {
+        const t = $('#rec-just-todas').value.trim()
+        if (!t) { toast('Escreva a justificativa primeiro.', true); return }
+        linhas().forEach(function (tr) { if (marcada(tr)) tr.querySelector('[data-k="just"]').value = t })
+      })
+      const coletar = function () {
+        const porGuia = {}
+        linhas().forEach(function (tr) {
+          if (!marcada(tr)) return
+          const k = tr.dataset.recLinha.split(':')
+          const gid = Number(k[0])
+          const v = Fmt.parseMoney(tr.querySelector('[data-k="valor"]').value)
+          if (!porGuia[gid]) porGuia[gid] = { guideId: gid, itens: [] }
+          porGuia[gid].itens.push({ seq: Number(k[2]), tipo: k[1], codigoGlosa: tr.querySelector('[data-k="cod"]').value,
+            valorRecursado: Number.isFinite(v) ? v : 0, justificativa: tr.querySelector('[data-k="just"]').value })
+        })
+        return Object.keys(porGuia).map(function (k) { return porGuia[k] })
+      }
+      $('#rec-gerar').addEventListener('click', function () {
+        try {
+          const rec = Repo.criarRecurso(lote.id, coletar(), $('#rec-data').value)
+          baixarRecurso(lote, rec, true)
+          recarregar('Recurso ' + rec.numero + ' gerado (' + Fmt.money(rec.total) + '). O ZIP foi baixado.')
+        } catch (err) { showError($('#rec-msg'), err) }
+      })
+      $('#rec-copiar').addEventListener('click', function () {
+        const txt = coletar().map(function (en) {
+          const g = Repo.guide(en.guideId)
+          return en.itens.map(function (it) {
+            const base = g.glosa.itens.find(function (x) { return x.seq === it.seq && x.tipo === it.tipo }) || {}
+            return 'Guia ' + g.providerGuideNumber + ' | item ' + it.seq + ' ' + (base.codigo || '') + ' | glosa ' + it.codigoGlosa +
+              ' | valor do recurso R$ ' + Fmt.moneyInput(it.valorRecursado) + ' | ' + it.justificativa.trim()
+          }).join('\n')
+        }).join('\n')
+        if (!txt) { toast('Marque ao menos uma guia.', true); return }
+        const cabec = 'Lote ' + lote.number + (lote.protocolo ? ' · protocolo ' + lote.protocolo : '') + '\n'
+        navigator.clipboard.writeText(cabec + txt).then(function () { toast('Resumo copiado. Cole no portal do convênio.') },
+          function () { toast('Não consegui copiar. Selecione o texto da tabela e copie com Ctrl+C.', true) })
+      })
+    }
+    // Recursos gerados
+    $$('[data-rec-zip]').forEach(function (b) { b.addEventListener('click', function () { baixarRecurso(lote, Repo.recurso(lote, b.dataset.recZip), true) }) })
+    $$('[data-rec-xml]').forEach(function (b) { b.addEventListener('click', function () { baixarRecurso(lote, Repo.recurso(lote, b.dataset.recXml), false) }) })
+    $$('[data-rec-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!confirm('Excluir o recurso ' + b.dataset.recDel + '? As guias voltam para "a recorrer". Se ele já foi enviado ao convênio, isso não cancela lá.')) return
+        Repo.excluirRecurso(lote.id, b.dataset.recDel)
+        recarregar('Recurso excluído.')
+      })
+    })
+    $$('[data-rec-form]').forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        e.preventDefault()
+        const t = f.valorAcatado.value.trim()
+        const v = t ? Fmt.parseMoney(t) : null
+        if (t && !Number.isFinite(v)) { toast('Valor acatado inválido.', true); return }
+        Repo.salvarRecurso(lote.id, f.dataset.recForm, { envioData: f.envioData.value, protocolo: f.protocolo.value, resultado: f.resultado.value, valorAcatado: v, obs: f.obs.value })
+        recarregar('Recurso salvo.')
+      })
+    })
+  }
+
+  function baixarRecurso(lote, r, compactado) {
+    if (!compactado) {
+      download(r.fileName, r.xml, 'application/xml', true)
+      toast('XML ' + r.fileName + ' baixado.')
+      return
+    }
+    const blob = Xlsx.zip([[r.fileName, r.xml]])
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = r.fileName.replace(/\.xml$/, '.zip')
+    document.body.appendChild(a)
+    a.click()
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove() }, 1000)
   }
 
   // ---------------------------------------------------------------------------

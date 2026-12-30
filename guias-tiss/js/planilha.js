@@ -224,7 +224,7 @@ const Xlsx = (function () {
     return (crc ^ 0xFFFFFFFF) >>> 0
   }
 
-  function zip(arquivos) {
+  function zip(arquivos, tipo) {
     const enc = new TextEncoder()
     const agora = new Date()
     const hora = (agora.getHours() << 11) | (agora.getMinutes() << 5) | (agora.getSeconds() >> 1)
@@ -274,12 +274,14 @@ const Xlsx = (function () {
     fim.setUint32(12, tamCentral, true)
     fim.setUint32(16, pos, true)
     return new Blob(partes.concat(central, [new Uint8Array(fim.buffer)]),
-      { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      { type: tipo || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   }
 
   return {
     // Devolve um Blob .xlsx com as abas pedidas.
     gerar: function (planilhas) { return zip(montarArquivos(planilhas)) },
+    // .zip simples: [[nome, texto], ...] (usado no recurso de glosa, que os portais pedem compactado).
+    zip: function (arquivos) { return zip(arquivos, 'application/zip') },
     _arquivos: montarArquivos
   }
 })()
