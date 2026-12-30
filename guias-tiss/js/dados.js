@@ -1022,6 +1022,11 @@ const Repo = {
     return Db.byId(Db.state.lotes, id)
   },
   loteGuides: function (loteId) {
+    // Lote "congelado" (depois de uma glosa): a lista é a que foi enviada, mesmo se uma guia saiu para reapresentar.
+    const l = Repo.lote(loteId)
+    if (l && l.guiasEnviadas) {
+      return l.guiasEnviadas.map(function (id) { return Repo.guide(id) }).filter(Boolean)
+    }
     return Db.state.guides
       .filter(function (g) { return g.loteId === loteId })
       .sort(function (a, b) { return a.id - b.id })
@@ -1106,12 +1111,23 @@ const Repo = {
       createdAt: Fmt.nowUtc()
     }
     Db.state.lotes.push(lote)
-    guides.forEach(function (g) { g.loteId = lote.id })
+    guides.forEach(function (g) {
+      g.loteId = lote.id
+      // Guia glosada que saiu para correção e voltou num lote novo: fica registrada como reapresentada.
+      if (g.glosa && g.glosa.situacao === 'reapresentar') {
+        g.glosa.situacao = 'reapresentada'
+        g.glosa.reapresentacaoLoteId = lote.id
+        Repo.historicoGlosa(g, 'Reapresentada no lote ' + lote.number + '.')
+        lote.reapresentacao = true
+      }
+    })
     lote.hash = Repo.loteXml(lote).hash
     Db.save()
     return lote
   },
   loteXml: function (lote) {
+    // Depois de uma glosa o lote fica guardado como foi enviado: corrigir uma guia não muda o arquivo original.
+    if (lote.xmlEnviado) return lote.xmlEnviado
     const guides = Repo.loteGuides(lote.id)
     // O cabeçalho do lote identifica o contratado, que é o mesmo em todas as guias.
     const contractor = Repo.contractor(lote.contractorId)
@@ -1201,7 +1217,275 @@ const Repo = {
     Db.state.modelos = (Db.state.modelos || []).filter(function (m) { return m.id !== id })
     Db.save()
   },
+  // ----- Glosas e recurso de glosa
+  // Guarda o XML e a lista de guias do lote como foram enviados, antes de qualquer correção.
+  congelarLote: function (lote) {
+    if (lote.xmlEnviado) return
+    const r = Repo.loteXml(lote)
+    lote.guiasEnviadas = Repo.loteGuides(lote.id).map(function (g) { return g.id })
+    lote.xmlEnviado = { xml: r.xml, hash: r.hash, fileName: r.fileName }
+  },
+  historicoGlosa: function (g, texto) {
+    if (!g.glosa.historico) g.glosa.historico = []
+    g.glosa.historico.push({ em: Fmt.nowUtc(), texto: texto })
+  },
+  // Itens da guia como o padrão TISS numera (sequencialItem), para recorrer item a item.
+  itensDaGuia: function (g) {
+    const desc = function (p) { return String(p.description || '').trim() || 'Procedimento ' + p.code }
+    if (g.guideType === 'sadt' && g.sadt) {
+      return g.sadt.procedures.map(function (p, i) {
+        return { seq: i + 1, tipo: 'proc', tabela: p.tableCode, codigo: p.code, descricao: desc(p), data: p.date || g.serviceDate, valor: Calc.sadtItemTotal(p) }
+      }).concat((g.sadt.expenses || []).map(function (e, i) {
+        return { seq: i + 1, tipo: 'desp', tabela: e.tableCode, codigo: e.code, descricao: desc(e), data: e.date || g.serviceDate, valor: Calc.expenseTotal(e) }
+      }))
+    }
+    if (g.guideType === 'honorarios' && g.hon) {
+      return g.hon.procedures.map(function (p, i) {
+        return { seq: i + 1, tipo: 'proc', tabela: p.tableCode, codigo: p.code, descricao: desc(p), data: p.date || g.hon.startDate || g.serviceDate, valor: Calc.sadtItemTotal(p) }
+      })
+    }
+    return [{ seq: 1, tipo: 'proc', tabela: g.procedure.tableCode, codigo: g.procedure.code, descricao: desc(g.procedure), data: g.serviceDate, valor: Calc.round2(g.procedure.value) }]
+  },
+  // d: { codigo, valor, descricao, itens: [{ seq, tipo, glosado, codigos }], origem }
+  marcarGlosa: function (guideId, d) {
+    const g = Repo.guide(guideId)
+    const lote = g && Repo.lote(g.loteId)
+    if (!lote) throw new Error('A guia não está em um lote.')
+    const codigo = String(d.codigo || '').replace(/\D/g, '')
+    if (!window.GLOSAS || !window.GLOSAS[codigo]) throw new Error('Código de glosa ' + (codigo || 'vazio') + ' não existe na tabela da ANS (tabela 38).')
+    const total = Calc.guideTotal(g)
+    const itensGuia = Repo.itensDaGuia(g)
+    let itens
+    if (d.itens && d.itens.length) {
+      itens = itensGuia.map(function (it) {
+        const veio = d.itens.find(function (x) { return x.seq === it.seq && (x.tipo || 'proc') === it.tipo })
+        return Object.assign({}, it, { glosado: veio ? Calc.round2(veio.glosado) : 0, codigoGlosa: veio && veio.codigos && veio.codigos[0] ? veio.codigos[0] : codigo })
+      })
+    } else {
+      // Sem detalhe por item: glosa distribuída do primeiro item em diante, até o valor informado.
+      let resta = Calc.round2(d.valor === undefined || d.valor === null ? total : d.valor)
+      itens = itensGuia.map(function (it) {
+        const v = Math.min(resta, it.valor)
+        resta = Calc.round2(resta - v)
+        return Object.assign({}, it, { glosado: Calc.round2(v), codigoGlosa: codigo })
+      })
+    }
+    const valor = Calc.round2(itens.reduce(function (s, it) { return s + it.glosado }, 0))
+    if (!(valor > 0)) throw new Error('Informe o valor glosado.')
+    if (valor > total + 0.001) throw new Error('O valor glosado (' + Fmt.money(valor) + ') é maior que o valor da guia (' + Fmt.money(total) + ').')
+    Repo.congelarLote(lote)
+    g.glosa = {
+      loteId: lote.id, codigo: codigo, descricao: String(d.descricao || window.GLOSAS[codigo]).trim(),
+      valor: valor, itens: itens, situacao: 'glosada', origem: d.origem || 'manual', em: Fmt.nowUtc(),
+      historico: (g.glosa && g.glosa.historico) || []
+    }
+    Repo.historicoGlosa(g, 'Glosa ' + codigo + ' de ' + Fmt.money(valor) + (d.origem === 'demonstrativo' ? ' (demonstrativo).' : '.'))
+    Db.save()
+    return g
+  },
+  removerGlosa: function (guideId) {
+    const g = Repo.guide(guideId)
+    if (!g || !g.glosa) return
+    if (g.glosa.situacao !== 'glosada') throw new Error('Esta glosa já foi recursada ou reapresentada. Exclua o recurso antes.')
+    delete g.glosa
+    Db.save()
+  },
+  // A faturista concorda com a glosa e não vai recorrer (o "acatar" dos portais).
+  aceitarGlosa: function (guideId) {
+    const g = Repo.guide(guideId)
+    if (!g || !g.glosa || g.glosa.situacao !== 'glosada') return
+    g.glosa.situacao = 'aceita'
+    Repo.historicoGlosa(g, 'Glosa aceita (sem recurso).')
+    Db.save()
+  },
+  // Volta a glosa para "a recorrer": desfaz o aceite ou prepara um segundo recurso depois de negado/parcial.
+  reabrirGlosa: function (guideId) {
+    const g = Repo.guide(guideId)
+    if (!g || !g.glosa || ['aceita', 'negada', 'parcial'].indexOf(g.glosa.situacao) < 0) return
+    const antes = g.glosa.situacao
+    g.glosa.situacao = 'glosada'
+    delete g.glosa.recurso
+    Repo.historicoGlosa(g, antes === 'aceita' ? 'Aceite desfeito.' : 'Liberada para novo recurso.')
+    Db.save()
+  },
+  salvarPrazoRecurso: function (loteId, data) {
+    const l = Repo.lote(loteId)
+    l.prazoRecurso = String(data || '').trim()
+    Db.save()
+  },
+  // Demonstrativo de análise de conta (js/recurso-glosa.js lê o XML): marca as glosas das guias do lote.
+  // prot: um protocolo do demonstrativo → { marcadas, semGlosa, naoAchadas: [números] }
+  aplicarDemonstrativo: function (loteId, prot) {
+    const lote = Repo.lote(loteId)
+    const guias = Repo.loteGuides(loteId)
+    const out = { marcadas: 0, semGlosa: 0, naoAchadas: [], jaAndando: 0 }
+    const usadas = {}
+    prot.guias.forEach(function (d) {
+      if (!(d.valorGlosado > 0)) { out.semGlosa++; return }
+      const mesmas = guias.filter(function (g) { return String(g.providerGuideNumber).replace(/^0+/, '') === String(d.numero).replace(/^0+/, '') && !usadas[g.id] })
+      const g = mesmas.find(function (x) { return x.cardNumber === d.carteira }) || (mesmas.length === 1 ? mesmas[0] : null)
+      if (!g) { out.naoAchadas.push(d.numero); return }
+      usadas[g.id] = true
+      if (g.glosa && g.glosa.situacao !== 'glosada') { out.jaAndando++; return }
+      Repo.marcarGlosa(g.id, {
+        codigo: d.codigos[0], descricao: d.descricao, valor: d.valorGlosado, origem: 'demonstrativo',
+        itens: d.itens.map(function (it) {
+          // Item do demonstrativo → item da guia pelo código do procedimento (e pela ordem, se repetir).
+          const nossos = Repo.itensDaGuia(g)
+          const alvo = nossos.find(function (n) { return n.codigo === it.codigo && n.seq === it.seq }) ||
+            nossos.find(function (n) { return n.codigo === it.codigo }) || nossos.find(function (n) { return n.seq === it.seq })
+          return alvo ? { seq: alvo.seq, tipo: alvo.tipo, glosado: it.glosado, codigos: it.codigos } : null
+        }).filter(function (x) { return x && x.glosado > 0 })
+      })
+      out.marcadas++
+    })
+    if (prot.protocolo && !lote.protocolo) lote.protocolo = prot.protocolo
+    lote.demonstrativo = {
+      protocolo: prot.protocolo, numeroLote: prot.numeroLote, informado: prot.valorInformado,
+      liberado: prot.valorLiberado, glosado: prot.valorGlosado, importadoEm: Fmt.nowUtc()
+    }
+    Db.save()
+    return out
+  },
+  glosadasPendentes: function (lote) {
+    return Repo.loteGuides(lote.id).filter(function (g) { return g.glosa && g.glosa.loteId === lote.id && g.glosa.situacao === 'glosada' })
+  },
+  resumoGlosas: function (lote) {
+    const gl = Repo.loteGuides(lote.id).filter(function (g) { return g.glosa && g.glosa.loteId === lote.id })
+    return {
+      guias: gl.length,
+      valor: Calc.round2(gl.reduce(function (s, g) { return s + g.glosa.valor }, 0)),
+      pendentes: gl.filter(function (g) { return g.glosa.situacao === 'glosada' }).length
+    }
+  },
+  // Corrigir e reapresentar: a guia sai do lote (que continua guardado como foi enviado) e volta a ficar pendente.
+  liberarParaReapresentar: function (guideId) {
+    const g = Repo.guide(guideId)
+    if (!g || !g.glosa || g.glosa.situacao !== 'glosada') throw new Error('Só guias glosadas podem ser reapresentadas.')
+    const lote = Repo.lote(g.loteId)
+    if (lote) Repo.congelarLote(lote)
+    g.loteId = null
+    g.glosa.situacao = 'reapresentar'
+    Repo.historicoGlosa(g, 'Liberada para correção e reapresentação.')
+    Db.save()
+    return g
+  },
+  // entradas: [{ guideId, itens: [{ seq, tipo, codigoGlosa, valorRecursado, justificativa }] }]
+  criarRecurso: function (loteId, entradas, dataRecurso) {
+    const lote = Repo.lote(loteId)
+    if (!lote) throw new Error('Lote não encontrado.')
+    const protocolo = String(lote.protocolo || '').replace(/\D/g, '')
+    if (!protocolo) throw new Error('Preencha o Protocolo no Controle do lote (o número que o convênio deu no envio). O recurso de glosa exige esse número.')
+    if (protocolo.length > 12) throw new Error('O protocolo tem mais de 12 dígitos; o padrão TISS aceita até 12. Confira o número no Controle do lote.')
+    if (!entradas.length) throw new Error('Marque ao menos uma guia para recorrer.')
+    if (entradas.length > 100) throw new Error('Um recurso aceita no máximo 100 guias. Divida em dois recursos.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dataRecurso || '')) throw new Error('Informe a data do recurso.')
+    const problemas = []
+    const guias = entradas.map(function (en) {
+      const g = Repo.guide(en.guideId)
+      if (!g || !g.glosa || g.glosa.situacao !== 'glosada') throw new Error('Uma das guias marcadas não está glosada.')
+      const itens = en.itens.filter(function (it) { return it.valorRecursado > 0 }).map(function (it) {
+        const base = g.glosa.itens.find(function (x) { return x.seq === it.seq && x.tipo === it.tipo }) || {}
+        const just = String(it.justificativa || '').trim()
+        const cod = String(it.codigoGlosa || '').replace(/\D/g, '')
+        if (!window.GLOSAS[cod]) problemas.push('Guia ' + g.providerGuideNumber + ': código de glosa ' + (cod || 'vazio') + ' inválido.')
+        if (!just) problemas.push('Guia ' + g.providerGuideNumber + ': escreva a justificativa.')
+        if (just.length > 500) problemas.push('Guia ' + g.providerGuideNumber + ': a justificativa passa de 500 caracteres.')
+        if (it.valorRecursado > (base.valor || 0) + 0.001) problemas.push('Guia ' + g.providerGuideNumber + ': o valor recursado passa do valor do item (' + Fmt.money(base.valor || 0) + ').')
+        return { seq: it.seq, tipo: it.tipo, tabela: base.tabela, codigo: base.codigo, descricao: base.descricao, data: base.data,
+          codigoGlosa: cod, valorRecursado: Calc.round2(it.valorRecursado), justificativa: just }
+      })
+      if (!itens.length) problemas.push('Guia ' + g.providerGuideNumber + ': informe o valor do recurso.')
+      return { guideId: g.id, numeroGuia: g.providerGuideNumber, numeroGuiaOperadora: g.operatorGuideNumber || '',
+        senha: (g.sadt && g.sadt.password) || (g.hon && g.hon.password) || '', itens: itens }
+    })
+    if (problemas.length) {
+      const err = new Error('Corrija antes de gerar o recurso.')
+      err.details = problemas
+      throw err
+    }
+    if (!lote.recursos) lote.recursos = []
+    // Número do recurso nunca é reutilizado, mesmo depois de excluir um (o convênio pode já ter recebido).
+    const n = Math.max(lote.recursoSeq || 0, lote.recursos.reduce(function (m, r) { return Math.max(m, r.n || 0) }, 0)) + 1
+    lote.recursoSeq = n
+    const recurso = {
+      n: n, numero: String(lote.number) + 'R' + n, data: dataRecurso, criadoEm: Fmt.nowUtc(), guias: guias,
+      // O recurso cita o lote como o convênio recebeu (no demonstrativo), que pode ter outro número.
+      numeroLote: Repo.loteNoConvenio(lote),
+      total: Calc.round2(guias.reduce(function (s, x) { return s + x.itens.reduce(function (t, it) { return t + it.valorRecursado }, 0) }, 0)),
+      envioData: '', protocolo: '', resultado: '', valorAcatado: null, obs: ''
+    }
+    const contractor = Repo.contractor(lote.contractorId)
+    const g0 = Repo.guide(guias[0].guideId)
+    const r = XmlTiss.buildRecursoXml({
+      lote: lote, recurso: recurso,
+      operator: Repo.operatorFor(lote.operatorId, contractor),
+      settings: Repo.settingsOf(g0)
+    })
+    recurso.xml = r.xml
+    recurso.hash = r.hash
+    recurso.fileName = r.fileName
+    Repo.congelarLote(lote)
+    lote.recursos.push(recurso)
+    guias.forEach(function (x) {
+      const g = Repo.guide(x.guideId)
+      g.glosa.situacao = 'recursada'
+      g.glosa.recurso = recurso.numero
+      Repo.historicoGlosa(g, 'Recurso ' + recurso.numero + ': ' + Fmt.money(x.itens.reduce(function (t, it) { return t + it.valorRecursado }, 0)) + '.')
+    })
+    Db.save()
+    return recurso
+  },
+  loteNoConvenio: function (lote) {
+    return String((lote.demonstrativo && lote.demonstrativo.numeroLote) || lote.number)
+  },
+  recurso: function (lote, numero) {
+    return (lote.recursos || []).find(function (r) { return r.numero === numero })
+  },
+  // Controle do recurso: envio, protocolo do recurso e resultado (acatado, parcial ou negado).
+  salvarRecurso: function (loteId, numero, d) {
+    const lote = Repo.lote(loteId)
+    const rec = Repo.recurso(lote, numero)
+    ;['envioData', 'protocolo', 'resultado', 'obs'].forEach(function (k) { rec[k] = String(d[k] || '').trim() })
+    rec.valorAcatado = d.valorAcatado === null || d.valorAcatado === '' || d.valorAcatado === undefined ? null : Calc.round2(Number(d.valorAcatado))
+    if (rec.resultado === 'acatado' && rec.valorAcatado === null) rec.valorAcatado = rec.total
+    if (rec.resultado === 'negado' && rec.valorAcatado === null) rec.valorAcatado = 0
+    rec.guias.forEach(function (x) {
+      const g = Repo.guide(x.guideId)
+      if (!g || !g.glosa) return
+      const antes = g.glosa.situacao
+      g.glosa.situacao = rec.resultado === 'acatado' ? 'acatada' : rec.resultado === 'negado' ? 'negada' : rec.resultado === 'parcial' ? 'parcial' : 'recursada'
+      if (antes !== g.glosa.situacao && rec.resultado) Repo.historicoGlosa(g, 'Recurso ' + rec.numero + ': ' + rec.resultado + '.')
+    })
+    Db.save()
+  },
+  excluirRecurso: function (loteId, numero) {
+    const lote = Repo.lote(loteId)
+    const rec = Repo.recurso(lote, numero)
+    if (!rec) return
+    rec.guias.forEach(function (x) {
+      const g = Repo.guide(x.guideId)
+      if (g && g.glosa && g.glosa.recurso === numero) {
+        g.glosa.situacao = 'glosada'
+        delete g.glosa.recurso
+        Repo.historicoGlosa(g, 'Recurso ' + numero + ' excluído.')
+      }
+    })
+    lote.recursos = lote.recursos.filter(function (r) { return r.numero !== numero })
+    Db.save()
+  },
   deleteLote: function (id) {
+    const lote = Repo.lote(id)
+    if (lote && (lote.recursos || []).length) throw new Error('Este lote tem recurso de glosa. Exclua os recursos antes de excluir o lote.')
+    Db.state.guides.forEach(function (g) {
+      // Lote de reapresentação excluído: a guia volta a esperar um lote novo.
+      if (g.glosa && g.glosa.reapresentacaoLoteId === id) {
+        g.glosa.situacao = 'reapresentar'
+        delete g.glosa.reapresentacaoLoteId
+      }
+      // Lote original excluído: a glosa que ainda não andou deixa de existir.
+      if (g.glosa && g.glosa.loteId === id && g.loteId === id && g.glosa.situacao === 'glosada') delete g.glosa
+    })
     Db.state.guides.forEach(function (g) { if (g.loteId === id) g.loteId = null })
     Db.state.lotes = Db.state.lotes.filter(function (l) { return l.id !== id })
     Db.save()
